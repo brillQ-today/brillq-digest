@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brillq-digest"
+version = "0.1.0"
+description = "Turn large tables and time series into a compact, exact description a language model can reason about: types, statistics, trends, seasonality, change points, anomalies and key points within a token budget."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "brillQ sp. z o.o.", email = "hello@brillq.today" }]
+keywords = ["data summary", "time series", "tables", "llm", "context", "profiling", "anomaly detection", "token budget"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://brillq.today"
+Repository = "https://github.com/brillQ824/brillq-digest"
+Issues = "https://github.com/brillQ824/brillq-digest/issues"
+Changelog = "https://github.com/brillQ824/brillq-digest/blob/main/CHANGELOG.md"
+
+[project.scripts]
+brillq-digest = "brillq_digest.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+brillq_digest = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003", "B905"]

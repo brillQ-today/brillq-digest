@@ -1,0 +1,219 @@
+"""Numeric helpers, standard library only."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+
+
+def quantile(sorted_values: Sequence[float], q: float) -> float:
+    """Linear interpolation between closest ranks (same as NumPy's default)."""
+    n = len(sorted_values)
+    if n == 0:
+        return math.nan
+    if n == 1:
+        return sorted_values[0]
+    pos = q * (n - 1)
+    low = math.floor(pos)
+    high = min(low + 1, n - 1)
+    return sorted_values[low] + (sorted_values[high] - sorted_values[low]) * (pos - low)
+
+
+def mean(values: Sequence[float]) -> float:
+    return math.fsum(values) / len(values) if values else math.nan
+
+
+def std(values: Sequence[float]) -> float:
+    n = len(values)
+    if n < 2:
+        return 0.0
+    m = mean(values)
+    return math.sqrt(math.fsum((v - m) ** 2 for v in values) / (n - 1))
+
+
+def mad(sorted_values: Sequence[float]) -> float:
+    median = quantile(sorted_values, 0.5)
+    return quantile(sorted(abs(v - median) for v in sorted_values), 0.5)
+
+
+def pearson(x: Sequence[float], y: Sequence[float]) -> float:
+    n = len(x)
+    if n < 3:
+        return math.nan
+    mx, my = mean(x), mean(y)
+    sxy = math.fsum((a - mx) * (b - my) for a, b in zip(x, y))
+    sxx = math.fsum((a - mx) ** 2 for a in x)
+    syy = math.fsum((b - my) ** 2 for b in y)
+    if sxx == 0 or syy == 0:
+        return math.nan
+    return sxy / math.sqrt(sxx * syy)
+
+
+def ols_slope(x: Sequence[float], y: Sequence[float]) -> tuple[float, float]:
+    """Slope and intercept of the least-squares line."""
+    mx, my = mean(x), mean(y)
+    sxx = math.fsum((a - mx) ** 2 for a in x)
+    if sxx == 0:
+        return 0.0, my
+    slope = math.fsum((a - mx) * (b - my) for a, b in zip(x, y)) / sxx
+    return slope, my - slope * mx
+
+
+def theil_sen(x: Sequence[float], y: Sequence[float], max_points: int = 400) -> float:
+    """Median of pairwise slopes, robust to outliers. Long series are thinned evenly."""
+    n = len(x)
+    if n < 2:
+        return 0.0
+    step = max(1, n // max_points)
+    xs, ys = x[::step], y[::step]
+    slopes = sorted(
+        (ys[j] - ys[i]) / (xs[j] - xs[i])
+        for i in range(len(xs))
+        for j in range(i + 1, len(xs))
+        if xs[j] != xs[i]
+    )
+    return quantile(slopes, 0.5) if slopes else 0.0
+
+
+def autocorrelation(values: Sequence[float], lag: int) -> float:
+    n = len(values)
+    if lag <= 0 or lag >= n - 2:
+        return math.nan
+    m = mean(values)
+    denom = math.fsum((v - m) ** 2 for v in values)
+    if denom == 0:
+        return math.nan
+    return math.fsum((values[i] - m) * (values[i + lag] - m) for i in range(n - lag)) / denom
+
+
+def best_period(values: Sequence[float], candidates: Sequence[int] | None = None,
+                minimum: float = 0.3) -> tuple[int, float] | None:
+    """The lag with the highest autocorrelation that is also a local peak."""
+    n = len(values)
+    if n < 8:
+        return None
+    detrended = _detrend(values)
+    lags = [lag for lag in (candidates or range(2, n // 3 + 1)) if 2 <= lag < n // 2]
+    if not lags:
+        return None
+    scores = {lag: autocorrelation(detrended, lag) for lag in lags}
+    best = None
+    for lag, score in scores.items():
+        if math.isnan(score) or score < minimum:
+            continue
+        before = autocorrelation(detrended, lag - 1)
+        after = autocorrelation(detrended, lag + 1)
+        peak = (math.isnan(before) or score >= before) and (math.isnan(after) or score >= after)
+        if peak and (best is None or score > best[1] + 0.02):
+            best = (lag, score)
+    return best
+
+
+def _detrend(values: Sequence[float]) -> list[float]:
+    xs = list(range(len(values)))
+    slope, intercept = ols_slope(xs, values)
+    return [v - (slope * i + intercept) for i, v in enumerate(values)]
+
+
+def level_shifts(values: Sequence[float], window: int, max_shifts: int = 3,
+                 strength: float = 6.0) -> list[int]:
+    """Indices where the level jumps, compared with the normal change between neighbouring windows.
+
+    For every point the median of the ``window`` values after it is compared
+    with the median of the ``window`` values before it. Jumps much larger
+    than the typical difference are shifts; a slow trend or noise is not.
+    """
+    n = len(values)
+    if n < 4 * window or window < 2:
+        return []
+    scores = []
+    for i in range(window, n - window + 1):
+        before = sorted(values[i - window : i])
+        after = sorted(values[i : i + window])
+        scores.append(quantile(after, 0.5) - quantile(before, 0.5))
+    ordered = sorted(scores)
+    center = quantile(ordered, 0.5)
+    scale = max((abs(v) for v in values), default=1.0) or 1.0
+    spread = max(1.4826 * mad(ordered), 1e-9 * scale)
+    found: list[tuple[float, int]] = []
+    for k, score in enumerate(scores):
+        z = abs(score - center) / spread
+        if z < strength:
+            continue
+        lo, hi = max(0, k - window), min(len(scores), k + window + 1)
+        if abs(score - center) >= max(abs(s - center) for s in scores[lo:hi]):
+            found.append((z, k + window))
+    found.sort(reverse=True)
+    chosen: list[int] = []
+    for _, index in found:
+        k = index - window
+        a = b = k
+        while a > 0 and abs(scores[a - 1] - scores[k]) <= 1e-9 * scale:
+            a -= 1
+        while b < len(scores) - 1 and abs(scores[b + 1] - scores[k]) <= 1e-9 * scale:
+            b += 1
+        index = (a + b) // 2 + window
+        if all(abs(index - other) >= window for other in chosen):
+            chosen.append(index)
+        if len(chosen) == max_shifts:
+            break
+    return sorted(chosen)
+
+
+def rdp(points: list[tuple[float, float]], keep: int) -> list[int]:
+    """Indices of about ``keep`` points that best preserve the shape (Ramer-Douglas-Peucker)."""
+    n = len(points)
+    if n <= keep:
+        return list(range(n))
+    ys = [p[1] for p in points]
+    yspan = (max(ys) - min(ys)) or 1.0
+    xspan = (points[-1][0] - points[0][0]) or 1.0
+    norm = [((p[0] - points[0][0]) / xspan, (p[1] - min(ys)) / yspan) for p in points]
+
+    def distance(i: int, a: int, b: int) -> float:
+        (x0, y0), (x1, y1), (x2, y2) = norm[i], norm[a], norm[b]
+        dx, dy = x2 - x1, y2 - y1
+        if dx == dy == 0:
+            return math.hypot(x0 - x1, y0 - y1)
+        return abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / math.hypot(dx, dy)
+
+    chosen = {0, n - 1}
+    queue = [(0, n - 1)]
+    candidates: list[tuple[float, int, int, int]] = []
+
+    def split(a: int, b: int) -> None:
+        if b - a < 2:
+            return
+        best_i, best_d = None, -1.0
+        for i in range(a + 1, b):
+            d = distance(i, a, b)
+            if d > best_d:
+                best_i, best_d = i, d
+        if best_i is not None:
+            candidates.append((best_d, best_i, a, b))
+
+    split(*queue[0])
+    while len(chosen) < keep and candidates:
+        candidates.sort()
+        _d, i, a, b = candidates.pop()
+        chosen.add(i)
+        split(a, i)
+        split(i, b)
+    return sorted(chosen)
+
+
+def fmt(value: float | int | None, digits: int = 4) -> str:
+    """Compact number: 4 significant digits, thousands as k, M, B."""
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return "n/a"
+    if isinstance(value, float) and math.isinf(value):
+        return "inf" if value > 0 else "-inf"
+    if value == 0:
+        return "0"
+    magnitude = abs(value)
+    for threshold, unit, suffix in ((1e12, 1e12, "T"), (1e9, 1e9, "B"), (1e6, 1e6, "M"), (1e4, 1e3, "k")):
+        if magnitude >= threshold:
+            return f"{value / unit:.{digits}g}{suffix}"
+    if float(value).is_integer() and magnitude < 1e4:
+        return str(int(value))
+    return f"{value:.{digits}g}"

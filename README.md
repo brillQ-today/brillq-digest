@@ -1,0 +1,158 @@
+<p align="center">
+  <img src="docs/banner.png" alt="brillQ Digest" width="100%">
+</p>
+
+<p align="center">
+  <b>A 50,000-token table in under 500 tokens, with every number computed, not guessed.</b>
+</p>
+
+<p align="center">
+  <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-D22128?logo=apache&logoColor=white"></a>
+  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2EA043">
+  <img alt="Tested on Linux, macOS and Windows" src="https://img.shields.io/badge/tested%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-0969DA?logo=githubactions&logoColor=white">
+  <img alt="numbers: computed, not guessed" src="https://img.shields.io/badge/numbers-computed%2C%20not%20guessed-1B9AAA">
+</p>
+
+<p align="center">
+  <a href="#-what-it-does">What it does</a> ·
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-example">Example</a> ·
+  <a href="#-usage">Usage</a> ·
+  <a href="#-how-the-numbers-are-found">How the numbers are found</a>
+</p>
+
+<p align="center">
+  <sub>Python library and command line tool by <a href="https://brillq.today">brillQ</a></sub>
+</p>
+
+## 💡 In plain words
+
+Pasting data into a prompt fails twice. Large data does not fit, or costs a fortune in tokens, and data that fits is read badly: models miscount, average in their head, overlook the one outlier and cannot see a weekly pattern in thousands of numbers.
+
+brillQ Digest does the reading in code. It computes what an analyst would look at first (types, ranges, distributions, categories, correlations, trends, seasonality, sudden shifts and outliers) and writes it as short, plain text that fits a token budget you choose. A table of about 50,000 tokens becomes a description of a few hundred, and every number in it is calculated from the data, not guessed by the model.
+
+Use it whenever an agent has to reason about a CSV file, a data frame or a time series.
+
+## ✨ What it does
+
+What a digest contains:
+
+- 📋 **tables:** type of every column, missing values, distribution (quantiles, outliers, skew, zeros), categories and their shares, date ranges and their regularity, strong correlations, which category explains a numeric column, duplicate rows, and typical and extreme example rows;
+- 📈 **time series:** level, robust trend, seasonality, level shifts, anomalies, gaps, recent change and the shape of the curve as a dozen key points.
+
+Every number in the digest is calculated from the data. The text fits a token budget you set, dropping the least important parts first.
+
+## 🚀 Quick start
+
+<p align="center">
+  <img src="docs/demo.gif" alt="brillq-digest demo: the command is typed, then its real output appears" width="100%">
+</p>
+
+```bash
+pip install brillq-digest
+brillq-digest demo
+```
+
+That is all it takes to see it work. The demo runs in about a second on built-in sample data, with no API key, no network and no configuration, and the animation above shows its real output. The data is made up and generated on the spot; every number in the digests is computed from it. If the command is not found, `python -m brillq_digest demo` does the same.
+
+## 🧪 Example
+
+A 5,000-row CSV of orders (199 KB, roughly 51,000 tokens) becomes about 260 tokens:
+
+```text
+orders.csv: 5,000 rows x 7 columns.
+Columns:
+- order_id (identifier, 5000 unique)
+- date (date/time): 2025-01-01 to 2025-03-25, 84 distinct values, about 60 rows each
+- region (category, 4 values): East 25%, West 25%, North 25%, South 25%
+- units (integer): min 1, p25 10, median 20, mean 20.24, p75 30, max 40
+- unit_price (numeric): only 3 values: 19.9 (33%), 24.9 (33%), 29.9 (33%), mean 24.9
+- discount_pct (integer): only 3 values: 0 (60%), 5 (20%), 10 (20%), mean 2.963; 60% zeros, right-skewed
+- revenue (numeric): min 17.91, p25 239.2, median 473.1, mean 489.5, p75 710.1, max 1196
+Relationships:
+- units and revenue: r = 0.95 (strong positive)
+Example (first row): order_id=A100000, date=2025-01-01, region=North, units=21, unit_price=19.9, discount_pct=5, revenue=397.0
+Example (highest discount_pct): order_id=A104999, date=2025-03-25, region=North, units=17, unit_price=29.9, discount_pct=10, revenue=457.47
+Example (lowest discount_pct): order_id=A100001, date=2025-01-01, region=East, units=5, unit_price=29.9, discount_pct=0, revenue=149.5
+```
+
+Three months of hourly traffic (2,160 points, roughly 11,300 tokens as raw rows) in about 200 tokens:
+
+```text
+Series requests_per_hour: 2,160 points, 2025-01-01 to 2025-03-31 23:00, every hour.
+Level: mean 496.2, median 497.5, std 82.58; min 320 at 2025-01-03; max 1290 at 2025-01-26 11:00; first 341, last 530.
+Trend: rising (robust slope 2.064 per day, last tenth vs first tenth +36.4%).
+Seasonality: repeats every 24 points (one day), autocorrelation 0.88.
+Level shifts: at 2025-02-24 03:00 506.2 -> 558.
+Anomalies: 2025-01-26 11:00 1290 (z +9.5).
+Recent: last 216 points mean 578.3 vs 566.8 before (+2.0%).
+Shape of the rolling median (12 key points): 2025-01-01 443, 2025-01-01 17:00 401, 2025-01-08 19:00 451, 2025-01-10 18:00 415, 2025-02-07 20:00 489, 2025-02-10 08:00 454, 2025-02-21 16:00 467, 2025-02-24 20:00 560, 2025-03-09 17:00 540, 2025-03-23 20:00 589, 2025-03-26 16:00 560, 2025-03-31 23:00 608.
+```
+
+Both examples use the made-up data of the built-in demo (`brillq_digest.demo.orders_csv()` and `traffic_series()`), so they can be reproduced exactly.
+
+## 📦 Install
+
+```bash
+pip install brillq-digest
+```
+
+Python 3.10 or newer, no dependencies. pandas data frames are accepted but not required.
+
+Run `brillq-digest` without arguments for an overview and `brillq-digest --help` for every option. Output is coloured on a terminal (set `NO_COLOR=1` to switch that off). Wrong input gets a one-line message and exit code 2, not a traceback.
+
+## 📖 Usage
+
+```python
+from brillq_digest import digest_series, digest_table, digest_table_series
+
+prompt_part = digest_table("orders.csv", budget=600)              # CSV path or text
+prompt_part = digest_table(rows, budget=600)                       # list of dicts, dict of columns, DataFrame
+prompt_part = digest_series(values, timestamps, name="requests", budget=300)
+prompt_part = digest_table_series("traffic.csv", time_column="time", budget=900)
+
+from brillq_digest import profile_table, profile_series            # the same facts as a dict
+```
+
+Command line:
+
+```bash
+brillq-digest table orders.csv --budget 600
+brillq-digest series traffic.csv --time time --value requests --budget 300
+brillq-digest table orders.csv --json
+```
+
+## 🧮 How the numbers are found
+
+- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing.
+- **Outliers** in tables lie more than three interquartile ranges beyond the quartiles.
+- **Trend** is the Theil-Sen slope (the median of pairwise slopes), which outliers do not pull.
+- **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data).
+- **Level shifts** compare the median of a window after each point with the median of the window before it, on data with the seasonal pattern removed and extreme values clipped; a jump counts when it is far beyond the typical difference.
+- **Anomalies** are points whose distance from a rolling median is at least five robust standard deviations (median absolute deviation).
+- **Shape** keeps the points of the rolling median that best preserve the curve (Ramer-Douglas-Peucker).
+- **Group effects** report when a category explains at least 10% of the variance of a numeric column.
+
+The budget is counted as four characters per token.
+
+## 🤖 Agent Skill
+
+`skills/brillq-digest/SKILL.md` teaches an agent to digest data files before reasoning about them instead of reading raw rows. Copy the folder into your agent's skills directory.
+
+## ⚠️ Limitations
+
+- One table at a time; joins and pivots are up to you.
+- Columns with mixed types are described by their dominant type.
+- Seasonality without a time column is searched up to a period of 400 points.
+
+## 📄 Licence
+
+Apache License 2.0. Copyright 2026 brillQ sp. z o.o.
+
+Contact: hello@brillq.today
+
+## 🔗 Links
+
+- [brillq.today](https://brillq.today)
+- [PyPI](https://pypi.org/project/brillq-digest/)

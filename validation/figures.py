@@ -8,6 +8,7 @@ a count only when it is equal; a percentage when it is within half a unit of its
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 import warnings
@@ -116,13 +117,16 @@ class Sheet:
     def __init__(self, path: Path) -> None:
         separator = "\t" if path.suffix == ".tsv" else ","
         options: dict[str, Any] = {"sep": separator, "skipinitialspace": True, "encoding": "utf-8", "low_memory": False}
-        self.raw = pd.read_csv(path, dtype=str, keep_default_na=False, **options)
+        try:
+            self.raw = pd.read_csv(path, dtype=str, keep_default_na=False, **options)
+        except pd.errors.ParserError:  # pandas has to be told about lines of comment above the header
+            with open(path, encoding="utf-8") as file:
+                options["skiprows"] = sum(1 for _ in itertools.takewhile(lambda line: line.startswith("#"), file))
+            self.raw = pd.read_csv(path, dtype=str, keep_default_na=False, **options)
         self.typed = pd.read_csv(path, **options)
         header = pd.read_csv(path, dtype=str, keep_default_na=False, header=None, nrows=1, **options).iloc[0]
-        self.names = [str(h).strip() or f"column_{i + 1}" for i, h in enumerate(header)]
-        for i, name in enumerate(self.names):  # a second column of the same name is numbered
-            if name in self.names[:i]:
-                self.names[i] = f"{name}_{self.names[:i].count(name) + 1}"
+        given = [str(h).strip() or f"column_{i + 1}" for i, h in enumerate(header)]
+        self.names = [f"{name}_{given[:i].count(name) + 1}" if name in given[:i] else name for i, name in enumerate(given)]
         self.rows = len(self.raw)
 
     def missing(self, i: int) -> np.ndarray[Any, Any]:
@@ -149,6 +153,8 @@ def table_figures(path: Path, text: str) -> list[Figure]:
     reader.end()
     reader.count("rows", head[1], sheet.rows)
     reader.count("columns", head[2], len(sheet.names))
+    if int(head[2]) != len(sheet.names):  # read as another table: nothing else can be compared
+        return reader.found
     reader.count("duplicate rows", head[3] or "0", int(sheet.raw.duplicated().sum()))
     assert lines[1] == "Columns:"
     place = 2
@@ -281,7 +287,7 @@ def _dates(texts: pd.Series[str], r: Reader) -> None:
         r.note("rows per date", repeated[2], f"{len(texts) / texts.nunique():.2f}",
                abs(int(repeated[2]) - len(texts) / texts.nunique()) <= 0.5)
     elif step := r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps)?"):
-        _step(moments.to_numpy("datetime64[ns]"), step, r)
+        _step(moments.to_numpy("datetime64[us]"), step, r)
     odd = r.take(r"; (\d+) not (?:a date|dates)")
     r.count("values that are not dates", odd[1] if odd else "0", len(texts) - len(moments))
 
@@ -292,12 +298,16 @@ def _step(moments: np.ndarray[Any, Any], step: re.Match[str], r: Reader) -> None
     apart = apart[apart > 0]
     size, unit, irregular, gaps = step.groups()
     printed = float(size or 1) * SECONDS[unit]
-    steps, counts = np.unique(apart, return_counts=True)
-    expected = float(np.median(apart) if irregular else steps[counts.argmax()])
     slack = 0.06 if unit in ("month", "year") else 0.01
-    r.note("time step", f"{size or 1} {unit}", f"{expected:.6g} seconds", abs(printed - expected) <= slack * expected)
-    if not irregular:
-        r.count("gaps", gaps or "0", int((apart > 1.5 * expected).sum()))
+    if irregular:  # of an even number of steps, any value from one of the two in the middle to the other is a median
+        middle = np.sort(apart)[[(len(apart) - 1) // 2, len(apart) // 2]]
+        r.note("time step", f"{size or 1} {unit}", f"a median of {middle[0]:.6g} to {middle[1]:.6g} seconds",
+               middle[0] * (1 - slack) <= printed <= middle[1] * (1 + slack))
+        return
+    steps, counts = np.unique(apart, return_counts=True)
+    usual = float(steps[counts.argmax()])
+    r.note("time step", f"{size or 1} {unit}", f"{usual:.6g} seconds", abs(printed - usual) <= slack * usual)
+    r.count("gaps", gaps or "0", int((apart > 1.5 * usual).sum()))
 
 
 def _relationship(sheet: Sheet, r: Reader) -> None:
@@ -333,8 +343,13 @@ def _groups(sheet: Sheet, value: int, by: int, name: str, r: Reader) -> None:
     means: dict[str, list[float]] = {}
     for label, mean in grouped.mean().items():
         means.setdefault(short(label), []).append(float(mean))
+    listed = r.line[r.at:r.line.rindex(f" ({name} explains ")]
     for _ in range(min(6, len(grouped))):
-        group = max((m for m in means if r.line.startswith(m + " ", r.at)), key=len)
+        group = max((m for m in means if r.line.startswith(m + " ", r.at)), key=len, default=None)
+        if group is None:  # a group of the file is not in the text, so the share of the variance is another one too
+            r.note("mean of a group", listed, f"{len(grouped)} groups: {', '.join(means)}", False)
+            r.at = len(r.line)
+            return
         r.at += len(group) + 1
         printed = r.need(NUMBER)[0]
         r.number("mean of a group", printed, min(means[group], key=lambda m: abs(m - read(printed))), size)
@@ -372,11 +387,14 @@ def _example(sheet: Sheet, line: str, r: Reader) -> None:
 # --- series ----------------------------------------------------------------------------------------------
 
 def series_figures(values: Sequence[float], times: Sequence[datetime] | None, text: str, where: str) -> list[Figure]:
-    """Every figure in the digest of a series without missing values, in the order of time. The levels before
-    and after a shift are left out: they are averages over windows that only the library defines."""
+    """Every figure in the digest of a series without missing values. The levels before and after a shift are
+    left out: they are averages over windows that only the library defines."""
     y, r = np.asarray(values, float), Reader(where)
     n, size = len(y), float(np.abs(values).max())
-    stamps = None if times is None else pd.DatetimeIndex(times)
+    stamps = None
+    if times is not None:
+        order = np.argsort(np.asarray(times, "datetime64[us]"), kind="stable")
+        y, stamps = y[order], pd.DatetimeIndex(np.asarray(times, "datetime64[us]")[order])
     x = np.arange(n, dtype=float) if stamps is None else (stamps - stamps[0]).total_seconds().to_numpy() / 86400
 
     def places(at: str) -> list[int]:
@@ -390,7 +408,7 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
         r.note("first date", head[2], stamps[0], pd.Timestamp(head[2]) == stamps[0])
         r.note("last date", head[3], stamps[-1], pd.Timestamp(head[3]) == stamps[-1])
         if step := r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps \(\d+ points missing\))?"):
-            _step(stamps.to_numpy("datetime64[ns]"), step, r)
+            _step(stamps.to_numpy("datetime64[us]"), step, r)
         repeated = r.take(r", (\d+) repeated times")
         r.count("repeated times", repeated[1] if repeated else "0", int((np.diff(x) == 0).sum()))
     r.need(r"\.")
@@ -410,8 +428,10 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
         r.start(line)
         trend = r.need(rf"Trend: (rising|falling|flat) \(robust slope ({NUMBER}) per (?:day|point)(?:, last tenth vs first tenth ([+-]\d+\.\d)%)?\)\.")
         r.end()
-        if n <= 4100:  # all pairs of points
+        if n <= 4100:
             r.number("robust slope", trend[2], float(stats.theilslopes(y, x)[0]), size / max(x[-1], 1e-9))
+        else:  # too many pairs of points for SciPy
+            _middle_slope(r, trend[2], x, y)
         if trend[3]:
             _change(r, "last tenth vs first tenth", trend[3], y[-tenth:].mean(), y[:tenth].mean())
     period = None
@@ -472,6 +492,21 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
     if lines:
         raise ValueError(f"{where}: unread lines {sorted(lines)}")
     return r.found
+
+
+def _middle_slope(r: Reader, printed: str, x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> None:
+    """The median of the slopes between all pairs of points: no more than half of them may be smaller than the
+    printed one, and no more than half larger, apart from the rounding of the text."""
+    slope = read(printed)
+    reach = 0.5 * 10.0 ** (math.floor(math.log10(abs(slope))) - 3) * (1 + 1e-6) if slope else 1e-15 * float(np.abs(y).max())
+    pairs = smaller = larger = 0
+    for lag in range(1, len(x)):
+        apart, change = x[lag:] - x[:-lag], y[lag:] - y[:-lag]
+        pairs += int((apart > 0).sum())
+        smaller += int((change < (slope - reach) * apart)[apart > 0].sum())
+        larger += int((change > (slope + reach) * apart)[apart > 0].sum())
+    r.note("robust slope", printed, f"{smaller / pairs:.3%} of all slopes are smaller, {larger / pairs:.3%} larger",
+           2 * smaller <= pairs and 2 * larger <= pairs)
 
 
 def _change(r: Reader, kind: str, printed: str, after: float, before: float) -> None:

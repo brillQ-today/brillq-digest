@@ -18,8 +18,8 @@ Four questions, with the measures fixed before the first run:
    seasonal strength is at least 0.64 (the limit used by the R package forecast). Yearly M4 series have no calendar
    rhythm, so any claim there is false. Baseline: the highest peak of the autocorrelation without the linear trend.
 
-The series of parts 3 and 4 are split in half by a hash of their name, so that rules can be corrected on one half
-and measured on the other. Everything is read from the printed text with default settings.
+Files and series are split in half by a hash of their name, so that rules can be corrected on one half and measured
+on the other. Everything is read from the printed text with default settings.
 """
 
 from __future__ import annotations
@@ -36,7 +36,9 @@ import sys
 import time
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +51,6 @@ from statsmodels.tsa.stattools import acf
 
 from brillq_digest import (
     digest_series,
-    digest_table,
     profile_series,
     profile_table,
     render_series,
@@ -84,6 +85,7 @@ SOURCES: dict[str, dict[str, Any]] = {
         "paths": ["/Dataset/Train/Hourly-train.csv", "/Dataset/Train/Yearly-train.csv", "/Dataset/M4-info.csv"]},
 }
 Series = tuple[list[float], list[datetime] | None]
+PARTS = ("all", "development", "held_out")
 
 
 # --- data ------------------------------------------------------------------------------------------------
@@ -126,7 +128,7 @@ def hashed(name: str) -> int:
 
 
 def half(name: str) -> str:
-    return "development" if hashed(name) % 2 == 0 else "held_out"
+    return "development" if hashed(f"half of {name}") % 2 == 0 else "held_out"  # apart from the hash that samples
 
 
 def r_index(folder: Path) -> list[dict[str, str]]:
@@ -288,50 +290,63 @@ def summary(found: Sequence[Figure]) -> dict[str, Any]:
                               for f in found if not f.agrees]}
 
 
-def figures_of_tables(paths: list[Path]) -> dict[str, Any]:
-    found: list[Figure] = []
-    refused: dict[str, str] = {}
-    for path in paths:
-        name = path.as_posix().split("/.cache/")[-1]
-        try:
-            text = digest_table(path, budget=10**7, name=path.name)
-        except (ValueError, OSError) as error:
-            refused[name] = f"{type(error).__name__}: {error}"[:120]
-            continue
-        found += table_figures(path, text)
-    return {"tables": len(paths), "not_read_by_digest": refused} | summary(found)
-
-
-def tokens(paths: list[Path], series: dict[str, Series]) -> dict[str, Any]:
-    """Real tokens delivered for the tokens asked for, in all digests and in those where something had to be left out."""
+def figures_and_tokens(kind: str, texts: Iterable[tuple[str, Callable[[int], str], Callable[[str], list[Figure]]]],
+                       budgets: Sequence[int]) -> dict[str, Any]:
+    """Check every figure of the whole digest, then count the real tokens of the digests made for each budget."""
     encoder = openai.o200k_base()
-    out: dict[str, Any] = {}
-
-    def measure(kind: str, budgets: Sequence[int], render: Callable[[Any, int], str], profiles: list[Any]) -> None:
-        full = [render(p, 10**7) for p in profiles]
+    found: list[Figure] = []
+    spent: dict[int, list[tuple[str, float, bool]]] = {budget: [] for budget in budgets}
+    length = real = 0
+    for name, render, check in texts:
+        whole = render(10**7)
+        found += check(whole)
+        length, real = length + len(whole), real + encoder.count(whole)
         for budget in budgets:
-            texts = [render(p, budget) for p in profiles]
-            spent = [encoder.count(t) / budget for t in texts]
-            cut = sorted(s for s, t, whole in zip(spent, texts, full) if t != whole)
-            out[f"{kind}, budget {budget}"] = {
-                "within_budget": share(s <= 1 for s in spent), "shortened": share(s <= 1 for s in cut),
-                "spent_when_shortened": {"median": round(float(np.median(cut)), 3), "p95": round(float(np.percentile(cut, 95)), 3),
-                                         "max": round(cut[-1], 3)} if cut else None}
-        out[f"{kind}, characters per token"] = round(sum(map(len, full)) / sum(encoder.count(t) for t in full), 2)
-
-    ready = []
-    for path in paths:
-        try:
-            ready.append((path.name, profile_table(path)))
-        except (ValueError, OSError):
-            continue
-    measure("tables", (200, 400, 800), lambda p, b: render_table(p[1], b, p[0]), ready)
-    measure("series", (200, 400), render_series, [profile_series(v, t, name=n) for n, (v, t) in series.items()])
-    return out
+            text = render(budget)
+            spent[budget].append((name, encoder.count(text) / budget, text != whole))
+    counted: dict[str, Any] = {"characters_per_token": round(length / real, 2)}
+    for budget, rows in spent.items():
+        for part in PARTS:
+            some = [r for r in rows if part in ("all", half(r[0]))]
+            cut = [used for _, used, shortened in some if shortened]
+            counted.setdefault(f"budget_{budget}", {})[part] = {
+                "within_budget": share(used <= 1 for _, used, _ in some), "shortened_ones_within_budget": share(used <= 1 for used in cut),
+                "spent_by_shortened_ones": {"median": round(float(np.median(cut)), 3), "p95": round(float(np.percentile(cut, 95)), 3),
+                                            "max": round(max(cut), 3)} if cut else None}
+    return {f"figures_in_{kind}": summary(found), f"tokens_of_{kind}": counted}
 
 
-def level_shifts(series: dict[str, Series], people: dict[str, dict[str, list[int]]], bench: Path) -> dict[str, Any]:
-    f1, cover = (json.loads((bench / f"default_{m}_scores.json").read_text(encoding="utf-8")) for m in ("f1", "cover"))
+def part_tables(folders: dict[str, Path]) -> dict[str, Any]:
+    refused: dict[str, str] = {}
+
+    def digests() -> Iterator[tuple[str, Callable[[int], str], Callable[[str], list[Figure]]]]:
+        for path in tables(folders):
+            name = path.as_posix().split("/.cache/")[-1]
+            try:
+                profile = profile_table(path)
+            except (ValueError, OSError) as error:
+                refused[name] = f"{type(error).__name__}: {error}"[:120]
+                continue
+            yield name, partial(render_table, profile, name=path.name), partial(table_figures, path)
+
+    results = figures_and_tokens("tables", digests(), (200, 400, 800))
+    results["figures_in_tables"] = {"tables": len(tables(folders)), "not_read_by_digest": refused} | results["figures_in_tables"]
+    return results
+
+
+def part_series(folders: dict[str, Path]) -> dict[str, Any]:
+    series: dict[str, Series] = {f"tcpd/{n}": s for n, s in change_point_series(folders["tcpd"]).items()}
+    series |= {f"nab/{n}": s for n, s in monitored_series(folders["nab"]).items()}
+    results = figures_and_tokens("series", ((name, partial(render_series, profile_series(values, times, name=name)),
+                                             partial(series_figures, values, times, where=name)) for name, (values, times) in series.items()), (200, 400))
+    results["figures_in_series"] = {"series": len(series)} | results["figures_in_series"]
+    return results
+
+
+def part_shifts(folders: dict[str, Path]) -> dict[str, Any]:
+    series = change_point_series(folders["tcpd"])
+    people = json.loads((folders["tcpd"] / "annotations.json").read_text(encoding="utf-8"))
+    f1, cover = (json.loads((folders["tcpdbench"] / f"default_{m}_scores.json").read_text(encoding="utf-8")) for m in ("f1", "cover"))
     names = [n for n in series if n in f1 and not n.startswith("quality_control")]
     ours: dict[str, dict[str, Any]] = {}
     for name in names:
@@ -347,15 +362,16 @@ def level_shifts(series: dict[str, Series], people: dict[str, dict[str, list[int
     for method in f1[names[0]]:  # a method that failed on a series scores 0 there, as in the paper
         scores[method] = {"f1": float(np.mean([f1[n][method] or 0 for n in names])), "covering": float(np.mean([cover[n][method] or 0 for n in names]))}
     scores["no change points at all"] = scores.pop("zero")
-    return {"series": len(names), "scores": {k: {m: round(v, 3) for m, v in s.items()} for k, s in sorted(scores.items(), key=lambda i: -i[1]["f1"])},
-            "shifts_reported": sum(len(o["found"]) for o in ours.values()), "of_them_within_5_points_of_a_mark": sum(o["near_a_mark"] for o in ours.values()),
-            "series_with_a_reported_shift": sum(bool(o["found"]) for o in ours.values()), "by_series": ours}
+    return {"level_shifts": {
+        "series": len(names), "scores": {k: {m: round(v, 3) for m, v in s.items()} for k, s in sorted(scores.items(), key=lambda i: -i[1]["f1"])},
+        "shifts_reported": sum(len(o["found"]) for o in ours.values()), "of_them_within_5_points_of_a_mark": sum(o["near_a_mark"] for o in ours.values()),
+        "series_with_a_reported_shift": sum(bool(o["found"]) for o in ours.values()), "by_series": ours}}
 
 
-def anomalies(series: dict[str, tuple[list[float], list[datetime]]], labels: Path) -> dict[str, Any]:
-    windows = json.loads(labels.read_text(encoding="utf-8"))
+def part_anomalies(folders: dict[str, Path]) -> dict[str, Any]:
+    windows = json.loads((folders["nab"] / "labels" / "combined_windows.json").read_text(encoding="utf-8"))
     rows: list[dict[str, Any]] = []
-    for name, (values, times) in series.items():
+    for name, (values, times) in monitored_series(folders["nab"]).items():
         spans = [(datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in windows[name]]
         x = np.asarray(values)
         spread = 1.4826 * float(stats.median_abs_deviation(x)) or 1.2533 * float(np.abs(x - np.median(x)).mean()) or 1.0
@@ -385,7 +401,7 @@ def anomalies(series: dict[str, tuple[list[float], list[datetime]]], labels: Pat
         out["further_points_mentioned_per_series"] = round(sum(r["more"] for r in chosen) / len(chosen), 1)
         return out
 
-    return {"all": score(rows)} | {part: score([r for r in rows if half(r["name"]) == part]) for part in ("development", "held_out")}
+    return {"anomalies": {part: score([r for r in rows if part in ("all", half(r["name"]))]) for part in PARTS}}
 
 
 def strongest_peak(values: Sequence[float]) -> int | None:
@@ -404,60 +420,56 @@ def seasonal_strength(values: Sequence[float], period: int) -> float:
     return max(0.0, 1 - float(np.var(parts.resid) / np.var(parts.seasonal + parts.resid)))
 
 
-def seasons(m4: Path, r_folder: Path) -> dict[str, Any]:
-    with open(m4 / "Dataset" / "M4-info.csv", encoding="utf-8", newline="") as file:
-        start = {r["M4id"]: r["StartingDate"] for r in csv.DictReader(file) if r["M4id"].startswith("H")}
-    cases: dict[str, list[tuple[str, list[float], list[datetime], set[int]]]] = {"hourly": [], "monthly": [], "quarterly": [], "yearly": []}
-    for name, values in competition_series(m4, "Hourly-train.csv", lambda _: True).items():
-        first = datetime.strptime(start[name], "%d-%m-%y %H:%M")
-        cases["hourly"].append((name, values, [first + timedelta(hours=i) for i in range(len(values))], {24, 168}))
-    weak = 0
-    for name, (values, times, period) in r_series(r_folder).items():
-        if seasonal_strength(values, period) >= 0.64:
-            cases["monthly" if period == 12 else "quarterly"].append((name, values, times, {period}))
-        else:
-            weak += 1
-    for name, values in competition_series(m4, "Yearly-train.csv", lambda n: hashed(n) % 40 == 0).items():
-        if len(values) >= 16:
-            cases["yearly"].append((name, values, [datetime(1900 + i, 1, 1) for i in range(len(values))], set()))
-    out: dict[str, Any] = {"r_series_with_a_weaker_season_left_out": weak}
-    for rhythm, chosen in cases.items():
-        rows = [(name, right, {"brillQ Digest": printed_period(digest_series(values, times, name=name)),
-                               "brillQ Digest, no dates given": printed_period(digest_series(values, name=name)),
-                               "highest autocorrelation peak": strongest_peak(values)}) for name, values, times, right in chosen]
-        for part in ("all", "development", "held_out"):
-            some = [r for r in rows if part in ("all", half(r[0]))]
-            out.setdefault(part, {})[rhythm] = {
-                method: {"names_a_period": share(r[2][method] is not None for r in some)}
-                | ({"right_period": share(r[2][method] in r[1] for r in some)} if rhythm != "yearly" else {})
-                | ({"day": share(r[2][method] == 24 for r in some)} if rhythm == "hourly" else {})
-                for method in rows[0][2]}
-    return out
+def named_periods(rhythm: str, cases: Iterable[tuple[str, list[float], list[datetime], set[int]]]) -> dict[str, Any]:
+    rows = [(name, right, {"brillQ Digest": printed_period(digest_series(values, times, name=name)),
+                           "brillQ Digest, no dates given": printed_period(digest_series(values, name=name)),
+                           "highest autocorrelation peak": strongest_peak(values)}) for name, values, times, right in cases]
+    out: dict[str, Any] = {}
+    for part in PARTS:
+        some = [r for r in rows if part in ("all", half(r[0]))]
+        out[part] = {method: {"names_a_period": share(r[2][method] is not None for r in some)}
+                     | ({"right_period": share(r[2][method] in r[1] for r in some)} if rhythm != "yearly" else {})
+                     | ({"day": share(r[2][method] == 24 for r in some)} if rhythm == "hourly" else {}) for method in rows[0][2]}
+    return {f"seasonality_{rhythm}": out}
+
+
+def part_hourly(folders: dict[str, Path]) -> dict[str, Any]:
+    with open(folders["m4"] / "Dataset" / "M4-info.csv", encoding="utf-8", newline="") as file:
+        start = {r["M4id"]: datetime.strptime(r["StartingDate"], "%d-%m-%y %H:%M") for r in csv.DictReader(file) if r["M4id"].startswith("H")}
+    series = competition_series(folders["m4"], "Hourly-train.csv", lambda _: True)
+    return named_periods("hourly", ((n, v, [start[n] + timedelta(hours=i) for i in range(len(v))], {24, 168}) for n, v in series.items()))
+
+
+def part_calendar(folders: dict[str, Path]) -> dict[str, Any]:
+    series = r_series(folders["rdatasets"])
+    clear = {n: s for n, s in series.items() if seasonal_strength(s[0], s[2]) >= 0.64}
+    results: dict[str, Any] = {"seasonality_r_series": {"all": len(series), "with_a_clear_season": len(clear)}}
+    for rhythm, steps in (("monthly", 12), ("quarterly", 4)):
+        results |= named_periods(rhythm, ((n, v, t, {steps}) for n, (v, t, in_year) in clear.items() if in_year == steps))
+    yearly = competition_series(folders["m4"], "Yearly-train.csv", lambda n: hashed(n) % 40 == 0)
+    return results | named_periods("yearly", ((n, v, [datetime(1900 + i, 1, 1) for i in range(len(v))], set())
+                                              for n, v in yearly.items() if len(v) >= 16))
 
 
 # --- output ----------------------------------------------------------------------------------------------
 
-def measure(cache: Path, parts: Sequence[str]) -> dict[str, Any]:
+TASKS: dict[str, Callable[[dict[str, Path]], dict[str, Any]]] = {
+    "hourly": part_hourly, "series": part_series, "tables": part_tables, "anomalies": part_anomalies, "calendar": part_calendar, "shifts": part_shifts}
+ORDER = ("figures_in_tables", "figures_in_series", "tokens_of_tables", "tokens_of_series", "level_shifts", "anomalies",
+         "seasonality_hourly", "seasonality_monthly", "seasonality_quarterly", "seasonality_yearly", "seasonality_r_series")
+
+
+def measure(cache: Path, parts: Sequence[str], jobs: int) -> dict[str, Any]:
     folders = {key: fetch(key, cache) for key in SOURCES}
-    results: dict[str, Any] = {"sources": {k: {f: s[f] for f in ("name", "url", "commit", "licence")} for k, s in SOURCES.items()}}
-    shifting = change_point_series(folders["tcpd"])
-    monitored = monitored_series(folders["nab"])
-    if "figures" in parts:
-        paths = tables(folders)
-        results["figures_in_tables"] = figures_of_tables(paths)
-        series: dict[str, Series] = {f"tcpd/{n}": s for n, s in shifting.items()} | {f"nab/{n}": s for n, s in monitored.items()}
-        found = [f for name, (values, times) in series.items()
-                 for f in series_figures(values, times, digest_series(values, times, name=name, budget=10**7), name)]
-        results["figures_in_series"] = {"series": len(series)} | summary(found)
-        results["tokens"] = tokens(paths, series)
-    if "shifts" in parts:
-        people = json.loads((folders["tcpd"] / "annotations.json").read_text(encoding="utf-8"))
-        results["level_shifts"] = level_shifts(shifting, people, folders["tcpdbench"])
-    if "anomalies" in parts:
-        results["anomalies"] = anomalies(monitored, folders["nab"] / "labels" / "combined_windows.json")
-    if "seasons" in parts:
-        results["seasonality"] = seasons(folders["m4"], folders["rdatasets"])
-    return results
+    found: dict[str, Any] = {}
+    if jobs == 1 or len(parts) == 1:
+        for part in parts:
+            found |= TASKS[part](folders)
+    else:
+        with ProcessPoolExecutor(jobs) as pool:
+            for result in [pool.submit(TASKS[part], folders) for part in parts]:
+                found |= result.result()
+    return {"sources": {k: {f: s[f] for f in ("name", "url", "commit", "licence")} for k, s in SOURCES.items()}} | {k: found[k] for k in ORDER if k in found}
 
 
 def cell(result: dict[str, Any] | None) -> str:
@@ -468,18 +480,19 @@ def cell(result: dict[str, Any] | None) -> str:
 
 
 def show(results: dict[str, Any]) -> Iterator[str]:
-    for key in ("figures_in_tables", "figures_in_series"):
-        if part := results.get(key):
-            yield (f"\n{key.replace('_', ' ').capitalize()}: {part['agree']} of {part['figures']} agree "
-                   f"({part['agree'] / part['figures']:.2%}), {part.get('tables') or part.get('series')} files")
-            for kind, n in part["by_kind"].items():
+    for kind in ("tables", "series"):
+        if part := results.get(f"figures_in_{kind}"):
+            yield (f"\nFigures in {part[kind]} {kind}: {part['agree']:,} of {part['figures']:,} agree ({part['agree'] / part['figures']:.2%})")
+            for name, n in part["by_kind"].items():
                 if n["agree"] < n["n"]:
-                    yield f"  {kind}: {n['n'] - n['agree']} of {n['n']} differ"
-    if part := results.get("tokens"):
-        yield "\nReal tokens (o200k_base) for the tokens asked for"
-        for name, r in part.items():
-            yield (f"  {name}: {r}" if isinstance(r, float) else f"  {name}: within {cell(r['within_budget'])}; "
-                   f"of the {r['shortened']['n']} shortened ones {cell(r['shortened'])}, spent {r['spent_when_shortened']}")
+                    yield f"  {name}: {n['n'] - n['agree']} of {n['n']} differ"
+    for kind in ("tables", "series"):
+        if part := results.get(f"tokens_of_{kind}"):
+            yield f"\nTokens of {kind} (o200k_base; {part['characters_per_token']} characters per token)"
+            for name, halves in part.items():
+                for half_name, r in halves.items() if isinstance(halves, dict) else ():
+                    yield (f"  {name.replace('_', ' '):<12} {half_name:<12} within the budget {cell(r['within_budget']):<20} "
+                           f"{r['shortened_ones_within_budget']['n']:>4} shortened ones {cell(r['shortened_ones_within_budget']):<20} spent {r['spent_by_shortened_ones']}")
     if part := results.get("level_shifts"):
         yield (f"\nLevel shifts, {part['series']} series marked by people: {part['shifts_reported']} reported in {part['series_with_a_reported_shift']} "
                f"series, {part['of_them_within_5_points_of_a_mark']} within 5 points of a mark")
@@ -491,13 +504,12 @@ def show(results: dict[str, Any]) -> Iterator[str]:
             yield (f"  {name:<40} windows found {cell(m['windows_found']):<22} alarms inside {cell(m['alarms_inside_a_window']):<22} "
                    f"false alarms per series {m.get('false_alarms_per_series', '-')}")
         yield f"  further points mentioned by Digest per series: {part['further_points_mentioned_per_series']}"
-    if part := results.get("seasonality"):
-        for half_name in ("all", "development", "held_out"):
-            yield f"\nSeasonality, {half_name}"
-            for rhythm, methods in part[half_name].items():
-                for name, m in methods.items():
-                    yield (f"  {rhythm:<10} {name:<30} n={m['names_a_period']['n']:<4} names a period {cell(m['names_a_period']):<22}"
-                           + (f" right {cell(m['right_period']):<22}" if "right_period" in m else "") + (f" day {cell(m['day'])}" if "day" in m else ""))
+    for rhythm in ("hourly", "monthly", "quarterly", "yearly"):
+        for half_name, methods in results.get(f"seasonality_{rhythm}", {}).items():
+            yield f"\nSeasonality, {rhythm} series, {half_name}: {methods['brillQ Digest']['names_a_period']['n']}"
+            for name, m in methods.items():
+                yield (f"  {name:<30} names a period {cell(m['names_a_period']):<22}"
+                       + (f" right {cell(m['right_period']):<22}" if "right_period" in m else "") + (f" day {cell(m['day'])}" if "day" in m else ""))
 
 
 def differences(stored: Any, measured: Any, path: str = "") -> list[str]:
@@ -511,10 +523,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Measure brillQ Digest on public tables and series.")
     parser.add_argument("--check", action="store_true", help="compare with results.json instead of writing it")
     parser.add_argument("--cache", type=Path, default=HERE / ".cache", help="folder for the downloaded data")
-    parser.add_argument("--only", choices=["figures", "shifts", "anomalies", "seasons"], help="measure and print one part, write nothing")
+    parser.add_argument("--only", choices=list(TASKS), help="measure and print one part, write nothing")
+    parser.add_argument("--jobs", type=int, default=2, help="parts measured at the same time (default 2)")
     args = parser.parse_args()
     started = time.monotonic()
-    results = json.loads(json.dumps(measure(args.cache, [args.only] if args.only else ["figures", "shifts", "anomalies", "seasons"])))
+    results = json.loads(json.dumps(measure(args.cache, [args.only] if args.only else list(TASKS), args.jobs)))
     print("\n".join(show(results)))
     print(f"\n{time.monotonic() - started:.0f} seconds")
     target = HERE / "results.json"

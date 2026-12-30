@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -11,15 +12,29 @@ from typing import Any
 
 from . import __version__
 from ._console import echo, run_cli
-from .load import load_table
-from .series import digest_table_series, profile_series, render_series
+from .load import decode, parse_csv
+from .series import numeric_columns, profile_series, render_series
 from .table import profile_table, render_table
 
 
-def _json_default(value: Any) -> Any:
+def _plain(value: Any) -> Any:
+    """The value as JSON can hold it: no datetimes, and null for what is not a number."""
+    if isinstance(value, dict):
+        return {key: _plain(v) for key, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     if isinstance(value, datetime):
         return value.isoformat()
-    return str(value)
+    return value
+
+
+def _read(file: str) -> str:
+    if file != "-":
+        return decode(Path(file).read_bytes())
+    stream = getattr(sys.stdin, "buffer", None)
+    return decode(stream.read()) if stream is not None else sys.stdin.read()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -45,35 +60,25 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    try:
-        text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8-sig")
-    except OSError as error:
-        echo(f"brillq-digest: {error}", file=sys.stderr)
-        return 2
+    columns = parse_csv(_read(args.file))
     name = "stdin" if args.file == "-" else Path(args.file).name
     if args.command == "table":
-        profile = profile_table(text)
-        if args.json:
-            echo(json.dumps(profile, indent=2, default=_json_default))
-        else:
-            echo(render_table(profile, args.budget, name))
+        profile = profile_table(columns)
+        echo(json.dumps(_plain(profile), indent=2) if args.json else render_table(profile, args.budget, name))
         return 0
-    columns = load_table(text)
-    try:
-        if args.json:
-            values = args.values or [c for c in columns if c != args.time_column]
-            times = columns[args.time_column] if args.time_column else None
-            out = [profile_series(columns[v], times, name=v) for v in values]
-            echo(json.dumps(out, indent=2, default=_json_default))
-        elif args.time_column:
-            echo(digest_table_series(columns, args.time_column, args.values, args.budget))
-        else:
-            values = args.values or list(columns)
-            share = max(150, args.budget // max(1, len(values)))
-            echo("\n\n".join(render_series(profile_series(columns[v], name=v), share) for v in values))
-    except KeyError as error:
-        echo(f"brillq-digest: {error}", file=sys.stderr)
-        return 2
+    for wanted in (*([args.time_column] if args.time_column else []), *(args.values or [])):
+        if wanted not in columns:
+            raise ValueError(f"no column {wanted!r}; the columns are {', '.join(columns)}")
+    values = args.values or numeric_columns(columns, args.time_column)
+    times = columns[args.time_column] if args.time_column else None
+    profiles = [profile_series(columns[v], times, name=v) for v in values]
+    if args.json:
+        echo(json.dumps(_plain(profiles), indent=2))
+    elif not profiles:
+        echo("No numeric columns to describe.")
+    else:
+        share = max(150, args.budget // len(profiles))
+        echo("\n\n".join(render_series(p, share) for p in profiles))
     return 0
 
 

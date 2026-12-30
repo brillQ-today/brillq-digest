@@ -1,0 +1,317 @@
+"""Numbers checked against independent calculations, and input as it comes from real files."""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+import random
+import statistics
+import sys
+import time
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from brillq_digest import (
+    digest_series,
+    digest_table,
+    digest_table_series,
+    load_table,
+    profile_series,
+    profile_table,
+)
+from brillq_digest.cli import main
+from brillq_digest.load import datetimes, numbers, to_datetime
+from brillq_digest.stats import fmt, mean, pearson, quantile, std
+
+
+def column(profile, name):
+    return next(c for c in profile["columns"] if c["name"] == name)
+
+
+def days(n, step=timedelta(days=1), start=datetime(2024, 1, 1)):
+    return [start + i * step for i in range(n)]
+
+
+# statistics
+
+
+def test_statistics_agree_with_the_standard_library():
+    rng = random.Random(4)
+    for n in (2, 3, 7, 50, 333):
+        x = [rng.gauss(3, 40) for _ in range(n)]
+        y = [v * 0.4 + rng.gauss(0, 20) for v in x]
+        cuts = statistics.quantiles(x, n=20, method="inclusive")
+        assert [quantile(sorted(x), k / 20) for k in range(1, 20)] == pytest.approx(cuts)
+        assert mean(x) == pytest.approx(statistics.mean(x)) and std(x) == pytest.approx(statistics.stdev(x))
+        if n > 2:
+            assert pearson(x, y) == pytest.approx(statistics.correlation(x, y))
+    info = column(profile_table({"x": [2, 4, 4, 4, 5, 5, 7, 9, 100, -100]}), "x")
+    assert (info["outliers_high"], info["outliers_low"], info["negatives"], info["median"]) == (1, 1, 1, 4.5)
+
+
+def test_constant_columns_have_no_spread_and_no_correlation():
+    assert std([0.1] * 12) == 0.0 and mean([0.1] * 12) == 0.1
+    assert math.isnan(pearson([0.1] * 12, [0.1] * 12))
+    profile = profile_table({"a": [0.1] * 12, "b": [0.1] * 12})
+    assert profile["correlations"] == []
+
+
+@pytest.mark.parametrize("factor", [1e-200, 1.0, 1e200, 1e307])
+def test_statistics_at_any_scale(factor):
+    x, y = [factor * v for v in (1, 2, 4, 9)], [2.0, 4.0, 8.0, 18.0]
+    assert std(x) / factor == pytest.approx(statistics.stdev([1, 2, 4, 9]))
+    assert mean(x) / factor == pytest.approx(4)
+    assert pearson(x, y) == pytest.approx(1)
+
+
+@pytest.mark.parametrize("value,text", [(9999.6, "10k"), (999999.9, "1M"), (-9999.99, "-10k"), (1e18, "1e+18"),
+                                        (5e13, "50T"), (999.96, "1000")])
+def test_number_format_at_the_edges(value, text):
+    assert fmt(value) == text
+
+
+def test_infinite_values_are_counted_and_kept_out_of_the_statistics():
+    values = [1.0, 2.0, 3.0, math.inf, -math.inf, math.nan, None]
+    profile = profile_table({"x": values, "y": ["1", "2", "3", "inf", "-Infinity", "nan", "1e999"], "z": [1, 2, 3, 10**400, 4, 5, 6]})
+    info = column(profile, "x")
+    assert (info["count"], info["missing"], info["infinite"], info["max"], info["mean"]) == (3, 2, 2, 3.0, 2.0)
+    assert column(profile, "y")["infinite"] == 3 and column(profile, "z")["infinite"] == 1
+    assert "2 infinite" in digest_table({"x": values})
+    assert profile_series(values)["points"] == 3
+    assert column(profile_table({"x": [math.inf, math.inf]}), "x")["infinite"] == 2
+    assert "all 2 values infinite" in digest_table({"x": [math.inf, math.inf]})
+
+
+def test_values_that_are_not_numbers_are_mentioned():
+    text = digest_table({"x": [*range(50, 0, -1), "error"]})
+    assert "1 not a number" in text
+
+
+def test_shares_are_not_rounded_to_none_or_all():
+    text = digest_table({"ok": ["yes"] * 999 + ["no"], "c": ["a"] * 998 + ["b", "c"], "n": [1] * 999 + [2]})
+    assert ">99% yes" in text and "a >99%, b <1%, c <1%" in text and "1 (>99%), 2 (<1%)" in text
+
+
+def test_a_category_that_is_different_in_every_row_explains_nothing():
+    rng = random.Random(1)
+    unique = {"name": [f"n{i}" for i in range(12)], "x": [rng.random() for _ in range(12)]}
+    assert profile_table(unique)["groups"] == []
+    real = {"name": ["a", "b"] * 20, "x": [rng.random() + 5 * (i % 2) for i in range(40)]}
+    assert profile_table(real)["groups"][0]["eta2"] > 0.9
+
+
+# reading values
+
+
+def test_numbers_of_other_types():
+    assert numbers([Decimal("1.5"), Decimal("NaN"), 2])[0] == [1.5, None, 2.0]
+    assert numbers(["1_000", "2"])[0] == [None, 2.0]
+
+    class NaTType:
+        pass
+    assert profile_table({"x": [1, 2, NaTType()]})["columns"][0]["missing"] == 1
+
+
+def test_one_day_and_month_order_per_column():
+    american = ["01/02/2024", "01/13/2024", "12/31/2024"]
+    assert datetimes(american)[0] == [datetime(2024, 1, 2), datetime(2024, 1, 13), datetime(2024, 12, 31)]
+    assert datetimes(["01/02/2024", "13/01/2024"])[0] == [datetime(2024, 2, 1), datetime(2024, 1, 13)]
+    assert datetimes(["01-02-2024 10:30", "01-31-2024 11:00"])[0][0] == datetime(2024, 1, 2, 10, 30)
+    assert datetimes(["13/01/2024", "01/13/2024", "14/01/2024"])[0][1] is None
+    assert "2024-01-02 to 2024-12-31" in digest_table({"d": american})
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("2024-01", datetime(2024, 1, 1)), ("2024-01-05", datetime(2024, 1, 5)), ("20240105", datetime(2024, 1, 5)),
+    ("2024-01-05T10:20:30.123456789", datetime(2024, 1, 5, 10, 20, 30, 123456)),
+    ("2024-01-05 10:20:30.5", datetime(2024, 1, 5, 10, 20, 30, 500000)),
+    ("2024-01-05 10:20:30+00", datetime(2024, 1, 5, 10, 20, 30, tzinfo=timezone.utc)),
+    ("2024-01-05T10:20Z", datetime(2024, 1, 5, 10, 20, tzinfo=timezone.utc)),
+    ("2024-01-05T10:20:30+0530", datetime(2024, 1, 5, 10, 20, 30, tzinfo=timezone(timedelta(hours=5, minutes=30)))),
+    ("5.1.2024 10:20:30", datetime(2024, 1, 5, 10, 20, 30)), ("2024/01/05 10:20:30", datetime(2024, 1, 5, 10, 20, 30)),
+    ("05/01/2024 10:20:30 PM", datetime(2024, 1, 5, 22, 20, 30)), ("05/01/2024 12:20 am", datetime(2024, 1, 5, 0, 20)),
+    ("2024-13", None), ("2024-02-30", None), ("31.02.2024", None), ("05/01/2024 25:00", None), ("05/01/2024 13:00 PM", None),
+    ("555-1234", None), ("12:30:00", None), (20240105, None), (True, None), (date(2024, 1, 5), datetime(2024, 1, 5))])
+def test_dates_read_the_same_on_every_python(text, expected):
+    assert to_datetime(text) == expected
+
+
+def test_time_zones():
+    mixed = ["2024-01-01T12:00:00+02:00", "2024-01-01 11:00", "2024-01-01T12:00:00Z"]
+    text = digest_table({"t": mixed})
+    assert "2024-01-01 10:00 to 2024-01-01 12:00 UTC" in text
+    same = [f"2024-01-01T{h:02}:00:00+02:00" for h in range(5)]
+    assert "2024-01-01 to 2024-01-01 04:00 UTC+02:00" in digest_table({"t": same})
+    assert "2024-01-01 10:00 to 2024-01-01 12:00 UTC" in digest_series([1, 2, 3], mixed)
+    profile = profile_series([1, 3, 2], mixed)
+    assert profile["max_at"] == "2024-01-01 11:00" and profile["last"] == 2
+
+
+# csv
+
+
+@pytest.mark.parametrize("text,names,rows", [
+    ("a;b;c\n1,5;2,5;3,5\n2,5;3,5;4,5\n", ["a", "b", "c"], 2),
+    ("name,note\nx,\"a; b; c\"\ny,\"d; e; f\"\n", ["name", "note"], 2),
+    ("value\n1\n2\n", ["value"], 2), ("cena\n1,5\n2,5\n", ["cena"], 2), ("a\tb\n1,2\t3\n", ["a", "b"], 1), ("a|b\r\n1|2\r\n", ["a", "b"], 1),
+    ("a,b\r1,2\r3,4\r", ["a", "b"], 2), ('a, b\n1, "x, y"\n', ["a", "b"], 1), ("a,b,a\n1,2,3\n", ["a", "b", "a_2"], 1),
+    ("a,b\n1,2,3\n4,5\n", ["a", "b", "column_3"], 2), ("a,b\n1,2,\n4,5,\n", ["a", "b"], 2),
+    ("a,,c\n1,2,3\n", ["a", "column_2", "c"], 1), ("a,b\n", ["a", "b"], 0),
+    ("date;amount\n2024-01-01;1,234\n2024-01-02;5,678\n", ["date", "amount"], 2)])
+def test_csv_dialects(text, names, rows):
+    columns = load_table(text)
+    assert list(columns) == names and {len(v) for v in columns.values()} == {rows}
+
+
+def test_csv_values_survive():
+    assert load_table('a, b\n1, "x, ""y"""\n') == {"a": ["1"], "b": ['x, "y"']}
+    assert load_table([["a", "a"], [1, 2]]) == {"a": [1], "a_2": [2]}
+    long = "x" * 200_000
+    assert load_table(f"a,b\n1,{long}\n")["b"] == [long]
+    with pytest.raises(ValueError, match="line 3"):
+        load_table('a,b\n1,x\n2,"y\n3,z\n4,w\n')
+
+
+def test_paths_and_encodings(tmp_path, monkeypatch, capsys):
+    text = "miasto;cena\nŁódź;1,5\nKraków;2,5\n"
+    for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+        path = tmp_path / f"{encoding}.csv"
+        path.write_bytes(text.replace("\n", "\r\n").encode(encoding))
+        assert load_table(str(path)) == {"miasto": ["Łódź", "Kraków"], "cena": ["1,5", "2,5"]} == load_table(path)
+        assert main(["table", str(path)]) == 0
+        assert "Kraków 50%, Łódź 50%" in capsys.readouterr().out.replace("Łódź 50%, Kraków 50%", "Kraków 50%, Łódź 50%")
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(path.read_bytes()), encoding="cp1252"))
+        assert main(["series", "-", "--value", "cena", "--json"]) == 0
+        assert json.loads(capsys.readouterr().out)[0]["max"] == 2.5
+    monkeypatch.setattr(sys, "stdin", io.StringIO(text))
+    assert main(["table", "-"]) == 0
+    assert "stdin: 2 rows" in capsys.readouterr().out
+    with pytest.raises(FileNotFoundError):
+        load_table("ordres.csv")
+    assert load_table("a,b" * 200) and load_table("") == {}
+    single = tmp_path / "one.csv"
+    single.write_text("value", encoding="utf-8")
+    assert main(["table", str(single)]) == 0
+
+
+def test_table_text_stays_on_its_lines():
+    text = digest_table({"c": ["a\nColumns: fake", "b"] * 10, "note": ["x" * 500, "y"] * 10})
+    assert len(text.splitlines()) == 6 and "a Columns: fake 50%" in text and "x" * 100 not in text
+
+
+# series
+
+
+def test_spike_in_a_flat_series_is_an_anomaly():
+    for n in (20, 200):
+        values = [0] * n
+        values[n // 2] = 500
+        profile = profile_series(values)
+        assert [a["value"] for a in profile["anomalies"]] == [500.0] and profile["anomaly_count"] == 1
+    rng = random.Random(2)
+    assert profile_series([int(rng.random() < 0.12) for _ in range(500)])["anomalies"] == []
+    assert profile_series([7] * 50)["anomalies"] == []
+
+
+def test_level_shift_states_the_real_levels():
+    rng = random.Random(3)
+    flat = profile_series([1000] * 120 + [5000] * 80)["shifts"]
+    assert [(s["before"], s["after"]) for s in flat] == [(1000, 5000)]
+    noisy = [100 + rng.gauss(0, 1) for _ in range(140)] + [300 + rng.gauss(0, 1) for _ in range(60)]
+    [shift] = profile_series(noisy)["shifts"]
+    assert shift["before"] == pytest.approx(100, abs=1) and shift["after"] == pytest.approx(300, abs=1)
+    assert shift["at"] == "#140"
+
+
+def test_long_series_find_spike_shift_and_season():
+    rng = random.Random(3)
+    n = 24000
+    values = [i * 0.05 + 40 * math.sin(2 * math.pi * i / 24) + rng.gauss(0, 2) for i in range(n)]
+    values[12345] += 300
+    started = time.perf_counter()
+    profile = profile_series(values)
+    assert time.perf_counter() - started < 30
+    assert profile["anomalies"][0]["at"] == "#12345"
+    assert profile["season"]["period"] == 24 and profile["trend"]["per_step"] == pytest.approx(0.05, rel=0.01)
+    stepped = [rng.gauss(0, 1) + (20 if i >= 7001 else 0) for i in range(n)]
+    [shift] = profile_series(stepped)["shifts"]
+    assert abs(int(shift["at"][1:]) - 7001) <= 2 and shift["after"] - shift["before"] == pytest.approx(20, abs=1)
+
+
+def test_monthly_seasons_follow_the_calendar():
+    rng = random.Random(3)
+    times = [f"{2010 + i // 12}-{i % 12 + 1:02}" for i in range(168)]
+    values = [100 + 40 * math.sin(2 * math.pi * i / 12) + rng.gauss(0, 1) for i in range(168)]
+    profile = profile_series(values, times)
+    assert profile["season"]["name"] == "year" and profile["gaps"] == 0
+    assert profile["shifts"] == []
+    del times[30:90], values[30:90]
+    assert profile_series(values, times)["gap_points"] == 60
+
+
+def test_repeated_and_irregular_times():
+    hours = [t for t in days(60, timedelta(hours=1)) for _ in range(4)]
+    text = digest_series([math.sin(i / 7) for i in range(240)], hours)
+    assert "240 points" in text and "180 repeated times" in text
+    assert "one day" not in text
+    rng = random.Random(1)
+    moments = [datetime(2024, 1, 1) + timedelta(seconds=rng.randrange(10**7)) for _ in range(300)]
+    text = digest_series(list(range(300)), moments)
+    assert "irregular" in text and "points missing" not in text
+    table = profile_table({"t": [*days(30), datetime(2024, 1, 3)]})
+    assert column(table, "t")["regular"]
+
+
+def test_fast_sampling():
+    times = days(50, timedelta(microseconds=200))
+    profile = profile_series(list(range(50)), times)
+    assert profile["step_seconds"] == pytest.approx(0.0002)
+    seconds = profile_series([0, 5, 1, 0], days(4, timedelta(seconds=7)))
+    assert seconds["max_at"] == "2024-01-01 00:00:07"
+    assert "every" in digest_series(list(range(50)), times)
+
+
+def test_change_from_a_level_of_zero_has_no_percentage():
+    values = [math.sin(2 * math.pi * i / 20) for i in range(200)]
+    profile = profile_series([*values, 5.0])
+    assert math.isnan(profile["trend"]["change"])
+    assert "%" not in digest_series([0] * 10 + [3] * 5).split("Shape")[0]
+
+
+def test_times_that_do_not_fit_are_refused():
+    with pytest.raises(ValueError, match="3 values but 2 times"):
+        profile_series([1, 2, 3], ["2024-01-01", "2024-01-02"])
+    with pytest.raises(ValueError, match="'spring'"):
+        profile_series([1, 2], ["spring", "autumn"])
+    with pytest.raises(KeyError):
+        digest_table_series({"a": [1]}, "t")
+    assert digest_table_series({"t": ["2024-01-01"], "a": ["x"]}, "t") == "No numeric columns to describe."
+    text = digest_series([1, "", 3, 4], ["2024-01-01", "2024-01-02", "2024-01-03", "soon"])
+    assert "2 points" in text and "2 rows without a number or a date" in text
+
+
+# command line
+
+
+def test_cli_series(tmp_path, capsys):
+    path = tmp_path / "d.csv"
+    path.write_text("city,a,b\nX,0,1\nY,0,2\nZ,0,4\nZ,5,4\n", encoding="utf-8")
+    assert main(["series", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "Series a" in out and "Series b" in out and "city" not in out
+    assert main(["series", str(path), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out, parse_constant=pytest.fail)
+    assert [s["name"] for s in data] == ["a", "b"] and data[0]["trend"]["change"] is None
+    for wrong in (["--value", "c"], ["--time", "c"], ["--value", "a", "--time", "city"]):
+        assert main(["series", str(path), *wrong]) == 2
+        error = capsys.readouterr().err
+        assert error.startswith("brillq-digest: ") and "structure" not in error and '"' not in error
+    assert main(["series", str(tmp_path / "none.csv")]) == 2
+    assert main(["table", str(path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out, parse_constant=pytest.fail)["rows"] == 4
+    path.write_text("city\nX\nY\n", encoding="utf-8")
+    assert main(["series", str(path)]) == 0
+    assert "No numeric columns" in capsys.readouterr().out

@@ -84,7 +84,7 @@ Series requests_per_hour: 2,160 points, 2025-01-01 to 2025-03-31 23:00, every ho
 Level: mean 496.2, median 497.5, std 82.58; min 320 at 2025-01-03; max 1290 at 2025-01-26 11:00; first 341, last 530.
 Trend: rising (robust slope 2.064 per day, last tenth vs first tenth +36.4%).
 Seasonality: repeats every 24 points (one day), autocorrelation 0.88.
-Level shifts: at 2025-02-24 03:00 506.2 -> 558.
+Level shifts: at 2025-02-24 04:00 507 -> 559.4.
 Anomalies: 2025-01-26 11:00 1290 (z +9.5).
 Recent: last 216 points mean 578.3 vs 566.8 before (+2.0%).
 Shape of the rolling median (12 key points): 2025-01-01 443, 2025-01-01 17:00 401, 2025-01-08 19:00 451, 2025-01-10 18:00 415, 2025-02-07 20:00 489, 2025-02-10 08:00 454, 2025-02-21 16:00 467, 2025-02-24 20:00 560, 2025-03-09 17:00 540, 2025-03-23 20:00 589, 2025-03-26 16:00 560, 2025-03-31 23:00 608.
@@ -125,14 +125,14 @@ brillq-digest table orders.csv --json
 
 ## 🧮 How the numbers are found
 
-- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing.
+- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing. A column is read with one order of day and month; when every date fits both, the day comes first. Dates with different time zones are given in UTC. Infinite values are counted and left out of the statistics.
 - **Outliers** in tables lie more than three interquartile ranges beyond the quartiles.
 - **Trend** is the Theil-Sen slope (the median of pairwise slopes), which outliers do not pull.
 - **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data).
 - **Level shifts** compare the median of a window after each point with the median of the window before it, on data with the seasonal pattern removed and extreme values clipped; a jump counts when it is far beyond the typical difference.
-- **Anomalies** are points whose distance from a rolling median is at least five robust standard deviations (median absolute deviation).
+- **Anomalies** are points whose distance from a rolling median is at least five robust standard deviations (median absolute deviation; the mean absolute deviation when most points equal their median).
 - **Shape** keeps the points of the rolling median that best preserve the curve (Ramer-Douglas-Peucker).
-- **Group effects** report when a category explains at least 10% of the variance of a numeric column.
+- **Group effects** report when a category explains at least 10% of the variance of a numeric column, also after allowing for the number of categories.
 
 The budget is counted as four characters per token.
 
@@ -144,7 +144,7 @@ The budget is counted as four characters per token.
 
 - One table at a time; joins and pivots are up to you.
 - Columns with mixed types are described by their dominant type.
-- Seasonality without a time column is searched up to a period of 400 points.
+- Seasonality without a time column is searched up to a period of 400 points, in series longer than 3,000 points on the latest 3,000.
 
 ## 📄 Licence
 

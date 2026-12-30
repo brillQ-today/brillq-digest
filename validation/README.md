@@ -51,6 +51,7 @@ Shares with 95% confidence intervals (Wilson).
 | amoc, the best by covering | 0.647 | 0.657 |
 | no shift in any series | 0.647 | 0.557 |
 
+- Digest is given the dates and tries the natural periods of the calendar. The autocorrelation peak knows no dates. Without them Digest is right in 94.7% [91, 97] of the hourly series.
 - On these series Digest finds anomalies as well as a simple rule, and no better.
 - Its level shifts are hardly better than naming none. It names 3 in the 25 series. All three lie near a mark, but in 20 series most people marked a change.
 

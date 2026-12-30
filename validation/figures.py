@@ -3,7 +3,8 @@ statsmodels. Nothing here uses the library: only its printed text and the data i
 
 A line is read from left to right and must be used up, so that no part of it can be skipped unnoticed.
 A number agrees when it is the computed one with four significant digits, which is what the library prints;
-a count only when it is equal; a percentage when it is within half a unit of its last digit.
+a count only when it is equal; a percentage when it is within half a unit of its last digit. The examples of
+the values in a column of long texts are no figures and are skipped.
 """
 
 from __future__ import annotations
@@ -144,9 +145,9 @@ class Sheet:
         return np.asarray(column.astype("Float64").to_numpy(float, na_value=np.nan))
 
 
-def table_figures(path: Path, text: str) -> list[Figure]:
+def table_figures(path: Path, text: str, where: str) -> list[Figure]:
     """Every figure in the digest of a file that was made with a budget large enough for all columns."""
-    sheet, reader = Sheet(path), Reader(path.as_posix().split("/.cache/")[-1])
+    sheet, reader = Sheet(path), Reader(where)
     lines = text.split("\n")
     reader.start(lines[0])
     head = reader.need(r".*?: ([\d,]+) rows x (\d+) columns(?: \(([\d,]+) duplicate rows\))?\.")
@@ -387,8 +388,7 @@ def _example(sheet: Sheet, line: str, r: Reader) -> None:
 # --- series ----------------------------------------------------------------------------------------------
 
 def series_figures(values: Sequence[float], times: Sequence[datetime] | None, text: str, where: str) -> list[Figure]:
-    """Every figure in the digest of a series without missing values. The levels before and after a shift are
-    left out: they are averages over windows that only the library defines."""
+    """Every figure in the digest of a series without missing values."""
     y, r = np.asarray(values, float), Reader(where)
     n, size = len(y), float(np.abs(values).max())
     stamps = None
@@ -400,6 +400,9 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
     def places(at: str) -> list[int]:
         return [int(at[1:])] if stamps is None else [int(i) for i in np.flatnonzero(stamps == pd.Timestamp(at))]
 
+    place = np.arange(n)  # on a grid of equal steps, when the times have one
+    lengths, counts = np.unique(np.diff(x)[np.diff(x) > 0], return_counts=True)
+    usual_step = float(lengths[counts.argmax()])  # in days, or in points without times
     lines = {line.split(":", 1)[0].split(" of the ")[0].split(" (")[0]: line for line in text.split("\n")[1:]}
     r.start(text.split("\n")[0])
     head = r.need(rf"Series .*?: ([\d,]+) points(?:, ({MOMENT}) to ({MOMENT}))?")
@@ -407,9 +410,15 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
     if stamps is not None:
         r.note("first date", head[2], stamps[0], pd.Timestamp(head[2]) == stamps[0])
         r.note("last date", head[3], stamps[-1], pd.Timestamp(head[3]) == stamps[-1])
-        if step := r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps \(\d+ points missing\))?"):
+        step = r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps(?= \())?")
+        if step:
             _step(stamps.to_numpy("datetime64[us]"), step, r)
+        grid = _grid(stamps, float(step[1] or 1), step[2]) if step and not step[3] else place
+        if absent := r.take(r" \((\d+) points missing\)"):
+            r.count("points missing", absent[1], grid[-1] + 1 - len(np.unique(grid)))
         repeated = r.take(r", (\d+) repeated times")
+        if not repeated:
+            place = grid
         r.count("repeated times", repeated[1] if repeated else "0", int((np.diff(x) == 0).sum()))
     r.need(r"\.")
     r.end()
@@ -428,34 +437,46 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
         r.start(line)
         trend = r.need(rf"Trend: (rising|falling|flat) \(robust slope ({NUMBER}) per (?:day|point)(?:, last tenth vs first tenth ([+-]\d+\.\d)%)?\)\.")
         r.end()
-        if n <= 4100:
-            r.number("robust slope", trend[2], float(stats.theilslopes(y, x)[0]), size / max(x[-1], 1e-9))
-        else:  # too many pairs of points for SciPy
-            _middle_slope(r, trend[2], x, y)
+        slope = float(stats.theilslopes(y, x)[0]) if n <= 3000 else _median_slope(read(trend[2]), x, y)
+        r.number("robust slope", trend[2], slope, size / max(x[-1], 1e-9))
         if trend[3]:
             _change(r, "last tenth vs first tenth", trend[3], y[-tenth:].mean(), y[:tenth].mean())
-    period = None
+    period, plain = None, y
     if line := lines.pop("Seasonality", None):
         r.start(line)
-        season = r.need(r"Seasonality: repeats every (\d+) points(?: \([^)]*\))?, autocorrelation (-?\d\.\d\d)\.")
+        season = r.need(rf"Seasonality: repeats every (\d+) points(?: \((?:one (\w+)|({NUMBER}) hours)\))?, autocorrelation (-?\d\.\d\d)\.")
         r.end()
         period = int(season[1])
-        expected = float(acf(signal.detrend(y), nlags=period, fft=True)[period])
-        r.note("autocorrelation", season[2], f"{expected:.4f}", abs(float(season[2]) - expected) <= 0.005 + 1e-9)
+        if season[2]:  # a month or a year has no fixed length
+            r.note("name of the period", season[2], f"{period * usual_step:.6g} days", abs(period * usual_step * 86400 / SECONDS[season[2]] - 1) < 0.09)
+        elif season[3]:
+            r.number("hours of the period", season[3], period * usual_step * 24)
+        plain = _without_season(y, place, period)
+        level = signal.detrend(y)
+        expected = float(acf(_pulled_in(level, 4 * _usual(level - np.median(level))), nlags=period, fft=True)[period])
+        r.note("autocorrelation", season[4], f"{expected:.4f}", abs(float(season[4]) - expected) <= 0.005 + 1e-9)
     if line := lines.pop("Level shifts", None):
         r.start(line)
         r.need("Level shifts: ")
-        while r.need(rf"at ({AT}) {NUMBER} -> {NUMBER}") and r.take("; "):
-            pass
+        parts = math.ceil(n / 2000) if n > 4000 else 1  # points that are taken together in a long series
+        span = max(max(10, period or 0, n // 20) // parts, 5 if parts > 1 else 0) * parts
+        while shift := r.need(rf"at ({AT}) ({NUMBER}) -> ({NUMBER})"):
+            i = places(shift[1])[0]
+            for kind, printed, some in (("level before a shift", shift[2], plain[max(0, i - span):i]), ("level after a shift", shift[3], plain[i:i + span])):
+                reach = 4 * 1.4826 * float(stats.median_abs_deviation(some))
+                r.number(kind, printed, float(_pulled_in(some, reach).mean()), size)
+            if not r.take("; "):
+                break
         r.need(r"\.")
         r.end()
 
     half = min(max((period or 12) + 1, 5), 51) // 2
     smooth = pd.Series(y).rolling(2 * half + 1, center=True, min_periods=1).median().to_numpy()
     if line := lines.pop("Anomalies", None):
-        apart = y - smooth - np.median(y - smooth)
-        spread = 1.4826 * float(stats.median_abs_deviation(y - smooth)) or 1.2533 * float(np.abs(apart).mean())
-        z = apart / spread if spread else np.zeros(n)
+        z = _scores((plain if period and place[-1] >= 3 * period - 1 else y) - slope * x)
+        far = np.flatnonzero(np.abs(z) >= 5)
+        events = [e for e in np.split(far, np.flatnonzero(np.diff(far) > half) + 1) if len(e)]
+        strongest = {int(e[np.abs(z[e]).argmax()]) for e in events}
         r.start(line)
         if r.take(r"Anomalies: none \(robust z-score 5 or more\)\."):
             total = 0
@@ -465,13 +486,14 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
             while point := r.take(rf"({AT}) ({NUMBER}) \(z ([+-]\d+\.\d)\)(?:; )?"):
                 total += 1
                 i = max(places(point[1]), key=lambda i: abs(z[i]))
+                r.note("strongest point of its event", point[1], sorted(strongest)[:20], i in strongest)
                 r.number("value of an anomaly", point[2], float(y[i]), size)
                 r.note("z of an anomaly", point[3], f"{z[i]:.3f}", abs(float(point[3]) - z[i]) <= 0.05 + 1e-5 * abs(z[i]))
             more = r.take(r"(\d+) more")
             total += int(more[1]) if more else 0
             r.need(r"\.")
         r.end()
-        r.note("number of anomalies", str(total), int((np.abs(z) >= 5).sum()), total == int((np.abs(z) >= 5).sum()))
+        r.count("number of anomalies", str(total), len(events))
     if line := lines.pop("Recent", None):
         r.start(line)
         recent = r.need(rf"Recent: last (\d+) points mean ({NUMBER}) vs ({NUMBER}) before(?: \(([+-]\d+\.\d)%\))?\.")
@@ -484,7 +506,9 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
             _change(r, "recent change", recent[4], now, before)
     if line := lines.pop("Shape", None):
         r.start(line)
-        curve = smooth if r.need(r"Shape( of the rolling median)? \(\d+ key points\): ")[1] else y
+        shape = r.need(r"Shape( of the rolling median)? \((\d+) key points\): ")
+        curve = smooth if shape[1] else y
+        r.count("number of key points", shape[2], line.count(", ") + 1)
         while point := r.take(rf"({AT}) ({NUMBER})(?:, |\.$)"):
             i = min(places(point[1]), key=lambda i: abs(curve[i] - read(point[2])))
             r.number("point of the shape", point[2], float(curve[i]), size)
@@ -494,19 +518,72 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
     return r.found
 
 
-def _middle_slope(r: Reader, printed: str, x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> None:
-    """The median of the slopes between all pairs of points: no more than half of them may be smaller than the
-    printed one, and no more than half larger, apart from the rounding of the text."""
-    slope = read(printed)
-    reach = 0.5 * 10.0 ** (math.floor(math.log10(abs(slope))) - 3) * (1 + 1e-6) if slope else 1e-15 * float(np.abs(y).max())
-    pairs = smaller = larger = 0
+def _grid(stamps: pd.DatetimeIndex, size: float, unit: str) -> np.ndarray[Any, Any]:
+    """The place of every time on a grid of equal steps, so that gaps keep their length. Months and years are
+    counted in the calendar."""
+    if unit in ("month", "year"):
+        months = (stamps.year * 12 + stamps.month).to_numpy()
+        return np.rint((months - months[0]) / (size * (12 if unit == "year" else 1))).astype(int)
+    seconds = (stamps - stamps[0]).total_seconds().to_numpy()
+    steps, counts = np.unique(np.diff(seconds), return_counts=True)
+    return np.rint(seconds / steps[counts.argmax()]).astype(int)
+
+
+def _usual(distances: np.ndarray[Any, Any]) -> float:
+    """A robust standard deviation: from the median distance or, if that gives more, from what nine of ten stay
+    within. When these are zero, from what 95% stay within, and when that is zero, from the mean distance."""
+    far = np.abs(distances)
+    nine, most = np.quantile(far, (0.9, 0.95), method="lower")
+    return float(max(1.4826 * np.median(far), nine / 1.645) or most / 1.96 or 1.2533 * far.mean())
+
+
+def _pulled_in(values: np.ndarray[Any, Any], reach: float) -> np.ndarray[Any, Any]:
+    return np.clip(values, np.median(values) - reach, np.median(values) + reach)
+
+
+def _without_season(y: np.ndarray[Any, Any], place: np.ndarray[Any, Any], period: int) -> np.ndarray[Any, Any]:
+    """What is usual at a place in the cycle: the median over all cycles of the distance from the mean of the whole
+    cycle around the point. At the ends that is the first or the last whole cycle."""
+    until = pd.Series(y, index=place).reindex(range(place[-1] + 1)).rolling(period, min_periods=1).mean().to_numpy()
+    cycle = until[np.clip(place - period // 2, 0, place[-1] + 1 - period) + period - 1]
+    usual = pd.Series(y - cycle).groupby(place % period).median()
+    return y - usual.loc[place % period].to_numpy() + usual.mean()
+
+
+def _scores(y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    """Robust z-scores of the distance from the median of the tenth of the series around each point (at least 13
+    and at most 10,001 points). The first and last points have the window on one side only and are measured by how
+    far all points are from the window on that side."""
+    half = max(6, min(len(y) // 20, 5000))
+    middle = pd.Series(y).rolling(2 * half + 1, center=True).median().to_numpy()
+    move = 1.4826 / math.sqrt(2) * float(np.median(np.abs(np.diff(y))))
+    rounding = 1e-9 * float(np.abs(y).max())
+    at, z = np.arange(len(y)), np.zeros(len(y))
+    for shift, judged in ((0, (at >= half) & (at < len(y) - half)), (half, at < half), (-half, at >= len(y) - half)):
+        apart = y - pd.Series(middle).shift(-shift).to_numpy()
+        apart -= np.nanmedian(apart)
+        apart[np.abs(apart) <= rounding] = 0
+        spread = max(_usual(apart[~np.isnan(apart)]), move)
+        if spread > rounding:
+            z[judged] = apart[judged] / spread
+    return z
+
+
+def _median_slope(printed: float, x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> float:
+    """The median of the slopes between all pairs of points. A long series has too many to keep them all: those
+    near the printed value are kept and the smaller ones counted, which tells where the median lies."""
+    near = 1e-3 * abs(printed) or 1e-15 * float(np.abs(y).max())
+    pairs = smaller = 0
+    kept = []
     for lag in range(1, len(x)):
-        apart, change = x[lag:] - x[:-lag], y[lag:] - y[:-lag]
-        pairs += int((apart > 0).sum())
-        smaller += int((change < (slope - reach) * apart)[apart > 0].sum())
-        larger += int((change > (slope + reach) * apart)[apart > 0].sum())
-    r.note("robust slope", printed, f"{smaller / pairs:.3%} of all slopes are smaller, {larger / pairs:.3%} larger",
-           2 * smaller <= pairs and 2 * larger <= pairs)
+        apart = x[lag:] - x[:-lag]
+        slopes = (y[lag:] - y[:-lag])[apart > 0] / apart[apart > 0]
+        pairs += len(slopes)
+        smaller += int((slopes < printed - near).sum())
+        kept.append(slopes[np.abs(slopes - printed) <= near])
+    close = np.sort(np.concatenate(kept))
+    low, high = (pairs - 1) // 2 - smaller, pairs // 2 - smaller
+    return float(close[low] + close[high]) / 2 if low >= 0 and high < len(close) else math.nan  # nan: it lies elsewhere
 
 
 def _change(r: Reader, kind: str, printed: str, after: float, before: float) -> None:

@@ -14,6 +14,8 @@ Four questions, with the measures fixed before the first run:
 3. Anomalies against labels. The Numenta Anomaly Benchmark: how many labelled windows hold a reported anomaly, and
    how many reported anomalies lie outside all windows. Digest lists at most six per series, so the simple rules
    (3 standard deviations; robust z-score of 3.5) are measured with the six strongest points and without a limit.
+   Digest tells neighbouring points as one event, so the rules are also measured with points at most six places
+   apart joined (added after the first run).
 4. Seasonality. Series with a known calendar rhythm: M4 hourly (day or week), monthly and quarterly R series whose
    seasonal strength is at least 0.64 (the limit used by the R package forecast). Yearly M4 series have no calendar
    rhythm, so any claim there is false. Baseline: the highest peak of the autocorrelation without the linear trend.
@@ -56,6 +58,7 @@ from brillq_digest import (
     render_series,
     render_table,
 )
+from brillq_digest.tokens import count_tokens
 
 HERE = Path(__file__).resolve().parent
 SOURCES: dict[str, dict[str, Any]] = {
@@ -282,9 +285,11 @@ def covering(people: Sequence[Sequence[int]], found: Sequence[int], n: int) -> f
 
 def summary(found: Sequence[Figure]) -> dict[str, Any]:
     kinds: dict[str, list[Figure]] = {}
+    texts: dict[str, bool] = {}
     for figure in found:
         kinds.setdefault(figure.kind, []).append(figure)
-    return {"figures": len(found), "agree": sum(f.agrees for f in found),
+        texts[figure.where] = texts.get(figure.where, True) and figure.agrees
+    return {"figures": len(found), "agree": sum(f.agrees for f in found), "texts_in_which_every_figure_agrees": share(texts.values()),
             "by_kind": {k: {"n": len(v), "agree": sum(f.agrees for f in v)} for k, v in sorted(kinds.items(), key=lambda i: (-len(i[1]), i[0]))},
             "disagreements": [{"where": f.where, "kind": f.kind, "printed": f.printed, "computed": f.expected}
                               for f in found if not f.agrees]}
@@ -297,6 +302,7 @@ def figures_and_tokens(kind: str, texts: Iterable[tuple[str, Callable[[int], str
     found: list[Figure] = []
     spent: dict[int, list[tuple[str, float, bool]]] = {budget: [] for budget in budgets}
     length = real = 0
+    guessed: list[float] = []
     for name, render, check in texts:
         whole = render(10**7)
         found += check(whole)
@@ -304,7 +310,11 @@ def figures_and_tokens(kind: str, texts: Iterable[tuple[str, Callable[[int], str
         for budget in budgets:
             text = render(budget)
             spent[budget].append((name, encoder.count(text) / budget, text != whole))
-    counted: dict[str, Any] = {"characters_per_token": round(length / real, 2)}
+            guessed.append(encoder.count(text) / count_tokens(text))
+    counted: dict[str, Any] = {
+        "characters_per_token": round(length / real, 2),
+        "real_tokens_per_estimated_token": {"median": round(float(np.median(guessed)), 3), "p5": round(float(np.percentile(guessed, 5)), 3),
+                                            "p95": round(float(np.percentile(guessed, 95)), 3), "max": round(max(guessed), 3)}}
     for budget, rows in spent.items():
         for part in PARTS:
             some = [r for r in rows if part in ("all", half(r[0]))]
@@ -321,13 +331,13 @@ def part_tables(folders: dict[str, Path]) -> dict[str, Any]:
 
     def digests() -> Iterator[tuple[str, Callable[[int], str], Callable[[str], list[Figure]]]]:
         for path in tables(folders):
-            name = path.as_posix().split("/.cache/")[-1]
+            name = path.relative_to(folders["seaborn"].parent).as_posix()
             try:
                 profile = profile_table(path)
             except (ValueError, OSError) as error:
                 refused[name] = f"{type(error).__name__}: {error}"[:120]
                 continue
-            yield name, partial(render_table, profile, name=path.name), partial(table_figures, path)
+            yield name, partial(render_table, profile, name=path.name), partial(table_figures, path, where=name)
 
     results = figures_and_tokens("tables", digests(), (200, 400, 800))
     results["figures_in_tables"] = {"tables": len(tables(folders)), "not_read_by_digest": refused} | results["figures_in_tables"]
@@ -365,7 +375,8 @@ def part_shifts(folders: dict[str, Path]) -> dict[str, Any]:
     return {"level_shifts": {
         "series": len(names), "scores": {k: {m: round(v, 3) for m, v in s.items()} for k, s in sorted(scores.items(), key=lambda i: -i[1]["f1"])},
         "shifts_reported": sum(len(o["found"]) for o in ours.values()), "of_them_within_5_points_of_a_mark": sum(o["near_a_mark"] for o in ours.values()),
-        "series_with_a_reported_shift": sum(bool(o["found"]) for o in ours.values()), "by_series": ours}}
+        "series_with_a_reported_shift": sum(bool(o["found"]) for o in ours.values()),
+        "series_in_which_most_people_marked_a_change": sum(sum(bool(marks) for marks in people[n].values()) > len(people[n]) / 2 for n in names), "by_series": ours}}
 
 
 def part_anomalies(folders: dict[str, Path]) -> dict[str, Any]:
@@ -380,7 +391,10 @@ def part_anomalies(folders: dict[str, Path]) -> dict[str, Any]:
         alarms = {"brillQ Digest": listed}
         for rule, strength in far.items():
             order = [int(i) for i in np.argsort(-strength, kind="stable") if strength[i] > 1]
+            joined = np.split(np.sort(order), np.flatnonzero(np.diff(np.sort(order)) > 6) + 1) if order else []
+            events = sorted((int(e[strength[e].argmax()]) for e in joined), key=lambda i: -strength[i])
             alarms[f"{rule}, six strongest"] = [times[i] for i in order[:6]]
+            alarms[f"{rule}, six strongest events"] = [times[i] for i in events[:6]]
             alarms[rule] = [times[i] for i in order]
         inside = [sum(a <= t <= b for t in times) / len(times) for a, b in spans]
         rows.append({"name": name, "windows": len(spans), "more": more, "inside": sum(inside), "chance": [1 - (1 - w) ** 6 for w in inside],
@@ -482,20 +496,23 @@ def cell(result: dict[str, Any] | None) -> str:
 def show(results: dict[str, Any]) -> Iterator[str]:
     for kind in ("tables", "series"):
         if part := results.get(f"figures_in_{kind}"):
-            yield (f"\nFigures in {part[kind]} {kind}: {part['agree']:,} of {part['figures']:,} agree ({part['agree'] / part['figures']:.2%})")
+            yield (f"\nFigures in {part[kind]} {kind}: {part['agree']:,} of {part['figures']:,} agree ({part['agree'] / part['figures']:.2%}); "
+                   f"texts in which every figure agrees {cell(part['texts_in_which_every_figure_agrees'])}")
             for name, n in part["by_kind"].items():
                 if n["agree"] < n["n"]:
                     yield f"  {name}: {n['n'] - n['agree']} of {n['n']} differ"
     for kind in ("tables", "series"):
         if part := results.get(f"tokens_of_{kind}"):
-            yield f"\nTokens of {kind} (o200k_base; {part['characters_per_token']} characters per token)"
+            yield (f"\nTokens of {kind} (o200k_base; {part['characters_per_token']} characters per token; "
+                   f"real tokens per estimated one {part['real_tokens_per_estimated_token']})")
             for name, halves in part.items():
-                for half_name, r in halves.items() if isinstance(halves, dict) else ():
+                for half_name, r in halves.items() if name.startswith("budget") else ():
                     yield (f"  {name.replace('_', ' '):<12} {half_name:<12} within the budget {cell(r['within_budget']):<20} "
                            f"{r['shortened_ones_within_budget']['n']:>4} shortened ones {cell(r['shortened_ones_within_budget']):<20} spent {r['spent_by_shortened_ones']}")
     if part := results.get("level_shifts"):
         yield (f"\nLevel shifts, {part['series']} series marked by people: {part['shifts_reported']} reported in {part['series_with_a_reported_shift']} "
-               f"series, {part['of_them_within_5_points_of_a_mark']} within 5 points of a mark")
+               f"series, {part['of_them_within_5_points_of_a_mark']} within 5 points of a mark; most people marked a change in "
+               f"{part['series_in_which_most_people_marked_a_change']} series")
         for name, s in part["scores"].items():
             yield f"  {name:<26} F1 {s['f1']:.3f}  covering {s['covering']:.3f}"
     for half_name, part in results.get("anomalies", {}).items():

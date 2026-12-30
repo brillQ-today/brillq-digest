@@ -1,0 +1,2672 @@
+{
+  "sources": {
+    "seaborn": {
+      "name": "seaborn-data (Michael Waskom)",
+      "url": "https://github.com/mwaskom/seaborn-data",
+      "commit": "71e2436a092d714350de0fc409ca8a8714e7e78f",
+      "licence": "none stated"
+    },
+    "vega": {
+      "name": "vega-datasets (Vega project)",
+      "url": "https://github.com/vega/vega-datasets",
+      "commit": "a735a05fc80c88d30a3deed8496cd4e18025103c",
+      "licence": "BSD-3-Clause"
+    },
+    "rdatasets": {
+      "name": "Rdatasets (Vincent Arel-Bundock)",
+      "url": "https://github.com/vincentarelbundock/Rdatasets",
+      "commit": "1dcc2bf5f955cc1224a3e1307256e1fe86b68dae",
+      "licence": "GPL-3"
+    },
+    "tcpd": {
+      "name": "Turing Change Point Dataset (van den Burg and Williams, arXiv 2003.06222)",
+      "url": "https://github.com/alan-turing-institute/TCPD",
+      "commit": "86aa8ebb8bd459f16a86205cdd6ea49d3c24c7ab",
+      "licence": "MIT"
+    },
+    "tcpdbench": {
+      "name": "TCPDBench, results of the same authors",
+      "url": "https://github.com/alan-turing-institute/TCPDBench",
+      "commit": "167210005c09d2c44f9b2083b95f989a64be4b6b",
+      "licence": "MIT"
+    },
+    "nab": {
+      "name": "Numenta Anomaly Benchmark (Lavin and Ahmad, arXiv 1510.03336)",
+      "url": "https://github.com/numenta/NAB",
+      "commit": "ea702d75cc2258d9d7dd35ca8e5e2539d71f3140",
+      "licence": "MIT"
+    },
+    "m4": {
+      "name": "M4 competition (Makridakis, Spiliotis and Assimakopoulos)",
+      "url": "https://github.com/Mcompetitions/M4-methods",
+      "commit": "6c1067e5a57161249b17289a565178dc7a3fb3ca",
+      "licence": "none stated"
+    }
+  },
+  "figures_in_tables": {
+    "tables": 486,
+    "not_read_by_digest": {},
+    "figures": 50323,
+    "agree": 50285,
+    "texts_in_which_every_figure_agrees": {
+      "hits": 483,
+      "n": 486,
+      "share": 0.9938,
+      "ci95": [
+        0.982,
+        0.9979
+      ]
+    },
+    "by_kind": {
+      "outliers": {
+        "n": 4916,
+        "agree": 4916
+      },
+      "missing values": {
+        "n": 3534,
+        "agree": 3534
+      },
+      "type": {
+        "n": 2703,
+        "agree": 2703
+      },
+      "infinite values": {
+        "n": 2676,
+        "agree": 2676
+      },
+      "mean": {
+        "n": 2676,
+        "agree": 2676
+      },
+      "negative values": {
+        "n": 2676,
+        "agree": 2676
+      },
+      "values that are not numbers": {
+        "n": 2676,
+        "agree": 2675
+      },
+      "share of a category": {
+        "n": 2311,
+        "agree": 2293
+      },
+      "max": {
+        "n": 2110,
+        "agree": 2110
+      },
+      "median": {
+        "n": 2110,
+        "agree": 2110
+      },
+      "min": {
+        "n": 2110,
+        "agree": 2110
+      },
+      "p25": {
+        "n": 2110,
+        "agree": 2110
+      },
+      "p75": {
+        "n": 2110,
+        "agree": 2110
+      },
+      "share of a value": {
+        "n": 1880,
+        "agree": 1880
+      },
+      "value": {
+        "n": 1880,
+        "agree": 1880
+      },
+      "distinct values": {
+        "n": 1749,
+        "agree": 1743
+      },
+      "example row": {
+        "n": 1569,
+        "agree": 1569
+      },
+      "mean of a group": {
+        "n": 1437,
+        "agree": 1437
+      },
+      "direction of skew": {
+        "n": 1252,
+        "agree": 1252
+      },
+      "correlation": {
+        "n": 820,
+        "agree": 820
+      },
+      "outlier fence": {
+        "n": 699,
+        "agree": 699
+      },
+      "further categories": {
+        "n": 675,
+        "agree": 669
+      },
+      "missing share": {
+        "n": 663,
+        "agree": 656
+      },
+      "share of zeros": {
+        "n": 547,
+        "agree": 547
+      },
+      "columns": {
+        "n": 486,
+        "agree": 486
+      },
+      "duplicate rows": {
+        "n": 486,
+        "agree": 486
+      },
+      "rows": {
+        "n": 486,
+        "agree": 486
+      },
+      "share of variance": {
+        "n": 378,
+        "agree": 378
+      },
+      "median length": {
+        "n": 94,
+        "agree": 94
+      },
+      "first date": {
+        "n": 92,
+        "agree": 92
+      },
+      "last date": {
+        "n": 92,
+        "agree": 92
+      },
+      "values that are not dates": {
+        "n": 92,
+        "agree": 92
+      },
+      "share of yes": {
+        "n": 87,
+        "agree": 87
+      },
+      "time step": {
+        "n": 61,
+        "agree": 61
+      },
+      "distinct dates": {
+        "n": 31,
+        "agree": 31
+      },
+      "rows per date": {
+        "n": 31,
+        "agree": 31
+      },
+      "gaps": {
+        "n": 18,
+        "agree": 18
+      }
+    },
+    "disagreements": [
+      {
+        "where": "seaborn-71e2436a092d/raw/mpg.csv",
+        "kind": "missing share",
+        "printed": "1.5%",
+        "computed": "0.000%"
+      },
+      {
+        "where": "seaborn-71e2436a092d/raw/mpg.csv",
+        "kind": "values that are not numbers",
+        "printed": "0",
+        "computed": "6"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "distinct values",
+        "printed": "31",
+        "computed": "32"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "missing share",
+        "printed": "8.3%",
+        "computed": "0.000%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "9%",
+        "computed": "8.333%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "7%",
+        "computed": "6.250%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "further categories",
+        "printed": "26",
+        "computed": "27"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "distinct values",
+        "printed": "29",
+        "computed": "30"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "missing share",
+        "printed": "16.7%",
+        "computed": "0.000%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "further categories",
+        "printed": "24",
+        "computed": "25"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "distinct values",
+        "printed": "34",
+        "computed": "35"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "missing share",
+        "printed": "2.1%",
+        "computed": "0.000%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "9%",
+        "computed": "8.333%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "further categories",
+        "printed": "29",
+        "computed": "30"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "distinct values",
+        "printed": "28",
+        "computed": "29"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "missing share",
+        "printed": "12.5%",
+        "computed": "0.000%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "10%",
+        "computed": "8.333%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "5%",
+        "computed": "4.167%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "further categories",
+        "printed": "23",
+        "computed": "24"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "distinct values",
+        "printed": "1",
+        "computed": "2"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "missing share",
+        "printed": "54.2%",
+        "computed": "0.000%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "share of a category",
+        "printed": "100%",
+        "computed": "45.833%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/admiral/atoxgr_criteria_ctcv4_uscv.csv",
+        "kind": "further categories",
+        "printed": "0",
+        "computed": "1"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/fivethirtyeight/ncaa_w_bball_tourney.csv",
+        "kind": "distinct values",
+        "printed": "62",
+        "computed": "63"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/fivethirtyeight/ncaa_w_bball_tourney.csv",
+        "kind": "missing share",
+        "printed": "2.9%",
+        "computed": "0.000%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/fivethirtyeight/ncaa_w_bball_tourney.csv",
+        "kind": "share of a category",
+        "printed": "31%",
+        "computed": "29.828%"
+      },
+      {
+        "where": "rdatasets-1dcc2bf5f955/csv/fivethirtyeight/ncaa_w_bball_tourney.csv",
+        "kind": "further categories",
+        "printed": "57",
+        "computed": "58"
+      }
+    ]
+  },
+  "figures_in_series": {
+    "series": 88,
+    "figures": 3922,
+    "agree": 3922,
+    "texts_in_which_every_figure_agrees": {
+      "hits": 88,
+      "n": 88,
+      "share": 1.0,
+      "ci95": [
+        0.9582,
+        1.0
+      ]
+    },
+    "by_kind": {
+      "point of the shape": {
+        "n": 1056,
+        "agree": 1056
+      },
+      "strongest point of its event": {
+        "n": 277,
+        "agree": 277
+      },
+      "value of an anomaly": {
+        "n": 277,
+        "agree": 277
+      },
+      "z of an anomaly": {
+        "n": 277,
+        "agree": 277
+      },
+      "first value": {
+        "n": 88,
+        "agree": 88
+      },
+      "last tenth vs first tenth": {
+        "n": 88,
+        "agree": 88
+      },
+      "last value": {
+        "n": 88,
+        "agree": 88
+      },
+      "max": {
+        "n": 88,
+        "agree": 88
+      },
+      "mean": {
+        "n": 88,
+        "agree": 88
+      },
+      "median": {
+        "n": 88,
+        "agree": 88
+      },
+      "min": {
+        "n": 88,
+        "agree": 88
+      },
+      "number of key points": {
+        "n": 88,
+        "agree": 88
+      },
+      "place of the maximum": {
+        "n": 88,
+        "agree": 88
+      },
+      "place of the minimum": {
+        "n": 88,
+        "agree": 88
+      },
+      "points": {
+        "n": 88,
+        "agree": 88
+      },
+      "robust slope": {
+        "n": 88,
+        "agree": 88
+      },
+      "standard deviation": {
+        "n": 88,
+        "agree": 88
+      },
+      "mean before": {
+        "n": 87,
+        "agree": 87
+      },
+      "number of anomalies": {
+        "n": 87,
+        "agree": 87
+      },
+      "recent change": {
+        "n": 87,
+        "agree": 87
+      },
+      "recent mean": {
+        "n": 87,
+        "agree": 87
+      },
+      "first date": {
+        "n": 81,
+        "agree": 81
+      },
+      "last date": {
+        "n": 81,
+        "agree": 81
+      },
+      "repeated times": {
+        "n": 81,
+        "agree": 81
+      },
+      "time step": {
+        "n": 81,
+        "agree": 81
+      },
+      "gaps": {
+        "n": 73,
+        "agree": 73
+      },
+      "level after a shift": {
+        "n": 39,
+        "agree": 39
+      },
+      "level before a shift": {
+        "n": 39,
+        "agree": 39
+      },
+      "autocorrelation": {
+        "n": 29,
+        "agree": 29
+      },
+      "name of the period": {
+        "n": 22,
+        "agree": 22
+      },
+      "points missing": {
+        "n": 17,
+        "agree": 17
+      }
+    },
+    "disagreements": []
+  },
+  "tokens_of_tables": {
+    "characters_per_token": 2.43,
+    "real_tokens_per_estimated_token": {
+      "median": 0.903,
+      "p5": 0.846,
+      "p95": 0.954,
+      "max": 0.995
+    },
+    "budget_200": {
+      "all": {
+        "within_budget": {
+          "hits": 486,
+          "n": 486,
+          "share": 1.0,
+          "ci95": [
+            0.9922,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 421,
+          "n": 421,
+          "share": 1.0,
+          "ci95": [
+            0.991,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.825,
+          "p95": 0.895,
+          "max": 0.99
+        }
+      },
+      "development": {
+        "within_budget": {
+          "hits": 221,
+          "n": 221,
+          "share": 1.0,
+          "ci95": [
+            0.9829,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 194,
+          "n": 194,
+          "share": 1.0,
+          "ci95": [
+            0.9806,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.83,
+          "p95": 0.895,
+          "max": 0.99
+        }
+      },
+      "held_out": {
+        "within_budget": {
+          "hits": 265,
+          "n": 265,
+          "share": 1.0,
+          "ci95": [
+            0.9857,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 227,
+          "n": 227,
+          "share": 1.0,
+          "ci95": [
+            0.9834,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.825,
+          "p95": 0.89,
+          "max": 0.93
+        }
+      }
+    },
+    "budget_400": {
+      "all": {
+        "within_budget": {
+          "hits": 486,
+          "n": 486,
+          "share": 1.0,
+          "ci95": [
+            0.9922,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 244,
+          "n": 244,
+          "share": 1.0,
+          "ci95": [
+            0.9845,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.876,
+          "p95": 0.938,
+          "max": 0.978
+        }
+      },
+      "development": {
+        "within_budget": {
+          "hits": 221,
+          "n": 221,
+          "share": 1.0,
+          "ci95": [
+            0.9829,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 115,
+          "n": 115,
+          "share": 1.0,
+          "ci95": [
+            0.9677,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.875,
+          "p95": 0.931,
+          "max": 0.978
+        }
+      },
+      "held_out": {
+        "within_budget": {
+          "hits": 265,
+          "n": 265,
+          "share": 1.0,
+          "ci95": [
+            0.9857,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 129,
+          "n": 129,
+          "share": 1.0,
+          "ci95": [
+            0.9711,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.877,
+          "p95": 0.938,
+          "max": 0.975
+        }
+      }
+    },
+    "budget_800": {
+      "all": {
+        "within_budget": {
+          "hits": 486,
+          "n": 486,
+          "share": 1.0,
+          "ci95": [
+            0.9922,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 111,
+          "n": 111,
+          "share": 1.0,
+          "ci95": [
+            0.9665,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.879,
+          "p95": 0.941,
+          "max": 0.968
+        }
+      },
+      "development": {
+        "within_budget": {
+          "hits": 221,
+          "n": 221,
+          "share": 1.0,
+          "ci95": [
+            0.9829,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 53,
+          "n": 53,
+          "share": 1.0,
+          "ci95": [
+            0.9324,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.882,
+          "p95": 0.948,
+          "max": 0.968
+        }
+      },
+      "held_out": {
+        "within_budget": {
+          "hits": 265,
+          "n": 265,
+          "share": 1.0,
+          "ci95": [
+            0.9857,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 58,
+          "n": 58,
+          "share": 1.0,
+          "ci95": [
+            0.9379,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.874,
+          "p95": 0.933,
+          "max": 0.954
+        }
+      }
+    }
+  },
+  "tokens_of_series": {
+    "characters_per_token": 1.96,
+    "real_tokens_per_estimated_token": {
+      "median": 0.958,
+      "p5": 0.927,
+      "p95": 0.973,
+      "max": 0.98
+    },
+    "budget_200": {
+      "all": {
+        "within_budget": {
+          "hits": 88,
+          "n": 88,
+          "share": 1.0,
+          "ci95": [
+            0.9582,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 88,
+          "n": 88,
+          "share": 1.0,
+          "ci95": [
+            0.9582,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.812,
+          "p95": 0.945,
+          "max": 0.955
+        }
+      },
+      "development": {
+        "within_budget": {
+          "hits": 44,
+          "n": 44,
+          "share": 1.0,
+          "ci95": [
+            0.9197,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 44,
+          "n": 44,
+          "share": 1.0,
+          "ci95": [
+            0.9197,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.792,
+          "p95": 0.924,
+          "max": 0.955
+        }
+      },
+      "held_out": {
+        "within_budget": {
+          "hits": 44,
+          "n": 44,
+          "share": 1.0,
+          "ci95": [
+            0.9197,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 44,
+          "n": 44,
+          "share": 1.0,
+          "ci95": [
+            0.9197,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.823,
+          "p95": 0.949,
+          "max": 0.955
+        }
+      }
+    },
+    "budget_400": {
+      "all": {
+        "within_budget": {
+          "hits": 88,
+          "n": 88,
+          "share": 1.0,
+          "ci95": [
+            0.9582,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 52,
+          "n": 52,
+          "share": 1.0,
+          "ci95": [
+            0.9312,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.884,
+          "p95": 0.951,
+          "max": 0.963
+        }
+      },
+      "development": {
+        "within_budget": {
+          "hits": 44,
+          "n": 44,
+          "share": 1.0,
+          "ci95": [
+            0.9197,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 28,
+          "n": 28,
+          "share": 1.0,
+          "ci95": [
+            0.8794,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.887,
+          "p95": 0.953,
+          "max": 0.963
+        }
+      },
+      "held_out": {
+        "within_budget": {
+          "hits": 44,
+          "n": 44,
+          "share": 1.0,
+          "ci95": [
+            0.9197,
+            1.0
+          ]
+        },
+        "shortened_ones_within_budget": {
+          "hits": 24,
+          "n": 24,
+          "share": 1.0,
+          "ci95": [
+            0.862,
+            1.0
+          ]
+        },
+        "spent_by_shortened_ones": {
+          "median": 0.873,
+          "p95": 0.95,
+          "max": 0.953
+        }
+      }
+    }
+  },
+  "level_shifts": {
+    "series": 25,
+    "scores": {
+      "binseg": {
+        "f1": 0.69,
+        "covering": 0.655
+      },
+      "pelt": {
+        "f1": 0.684,
+        "covering": 0.656
+      },
+      "brillQ Digest": {
+        "f1": 0.67,
+        "covering": 0.594
+      },
+      "bocpd": {
+        "f1": 0.657,
+        "covering": 0.591
+      },
+      "no change points at all": {
+        "f1": 0.647,
+        "covering": 0.557
+      },
+      "amoc": {
+        "f1": 0.647,
+        "covering": 0.657
+      },
+      "segneigh": {
+        "f1": 0.623,
+        "covering": 0.632
+      },
+      "cpnp": {
+        "f1": 0.601,
+        "covering": 0.51
+      },
+      "ecp": {
+        "f1": 0.596,
+        "covering": 0.511
+      },
+      "rfpop": {
+        "f1": 0.508,
+        "covering": 0.369
+      },
+      "bocpdms": {
+        "f1": 0.491,
+        "covering": 0.577
+      },
+      "prophet": {
+        "f1": 0.489,
+        "covering": 0.517
+      },
+      "rbocpdms": {
+        "f1": 0.415,
+        "covering": 0.596
+      },
+      "wbs": {
+        "f1": 0.374,
+        "covering": 0.264
+      },
+      "kcpa": {
+        "f1": 0.135,
+        "covering": 0.076
+      }
+    },
+    "shifts_reported": 3,
+    "of_them_within_5_points_of_a_mark": 3,
+    "series_with_a_reported_shift": 3,
+    "series_in_which_most_people_marked_a_change": 20,
+    "by_series": {
+      "bank": {
+        "found": [],
+        "f1": 1.0,
+        "covering": 1.0,
+        "near_a_mark": 0
+      },
+      "brent_spot": {
+        "found": [],
+        "f1": 0.3146,
+        "covering": 0.2658,
+        "near_a_mark": 0
+      },
+      "businv": {
+        "found": [],
+        "f1": 0.5882,
+        "covering": 0.4609,
+        "near_a_mark": 0
+      },
+      "centralia": {
+        "found": [],
+        "f1": 0.7629,
+        "covering": 0.6747,
+        "near_a_mark": 0
+      },
+      "children_per_woman": {
+        "found": [
+          175
+        ],
+        "f1": 0.6784,
+        "covering": 0.8044,
+        "near_a_mark": 1
+      },
+      "co2_canada": {
+        "found": [
+          168
+        ],
+        "f1": 0.5442,
+        "covering": 0.4402,
+        "near_a_mark": 1
+      },
+      "construction": {
+        "found": [],
+        "f1": 0.6957,
+        "covering": 0.5746,
+        "near_a_mark": 0
+      },
+      "debt_ireland": {
+        "found": [],
+        "f1": 0.4694,
+        "covering": 0.3206,
+        "near_a_mark": 0
+      },
+      "gdp_argentina": {
+        "found": [],
+        "f1": 0.8235,
+        "covering": 0.7371,
+        "near_a_mark": 0
+      },
+      "gdp_croatia": {
+        "found": [],
+        "f1": 0.8235,
+        "covering": 0.7083,
+        "near_a_mark": 0
+      },
+      "gdp_iran": {
+        "found": [],
+        "f1": 0.6517,
+        "covering": 0.5826,
+        "near_a_mark": 0
+      },
+      "gdp_japan": {
+        "found": [],
+        "f1": 0.8889,
+        "covering": 0.8021,
+        "near_a_mark": 0
+      },
+      "global_co2": {
+        "found": [],
+        "f1": 0.8462,
+        "covering": 0.7583,
+        "near_a_mark": 0
+      },
+      "homeruns": {
+        "found": [],
+        "f1": 0.6592,
+        "covering": 0.5107,
+        "near_a_mark": 0
+      },
+      "jfk_passengers": {
+        "found": [],
+        "f1": 0.7234,
+        "covering": 0.6298,
+        "near_a_mark": 0
+      },
+      "lga_passengers": {
+        "found": [],
+        "f1": 0.5348,
+        "covering": 0.383,
+        "near_a_mark": 0
+      },
+      "nile": {
+        "found": [],
+        "f1": 0.8235,
+        "covering": 0.7581,
+        "near_a_mark": 0
+      },
+      "ozone": {
+        "found": [],
+        "f1": 0.7234,
+        "covering": 0.5737,
+        "near_a_mark": 0
+      },
+      "rail_lines": {
+        "found": [],
+        "f1": 0.5366,
+        "covering": 0.4282,
+        "near_a_mark": 0
+      },
+      "seatbelts": {
+        "found": [],
+        "f1": 0.6207,
+        "covering": 0.5284,
+        "near_a_mark": 0
+      },
+      "shanghai_license": {
+        "found": [
+          146
+        ],
+        "f1": 0.8679,
+        "covering": 0.9289,
+        "near_a_mark": 1
+      },
+      "unemployment_nl": {
+        "found": [],
+        "f1": 0.5663,
+        "covering": 0.5066,
+        "near_a_mark": 0
+      },
+      "us_population": {
+        "found": [],
+        "f1": 0.8889,
+        "covering": 0.8034,
+        "near_a_mark": 0
+      },
+      "usd_isk": {
+        "found": [],
+        "f1": 0.4887,
+        "covering": 0.4363,
+        "near_a_mark": 0
+      },
+      "well_log": {
+        "found": [],
+        "f1": 0.237,
+        "covering": 0.2246,
+        "near_a_mark": 0
+      }
+    }
+  },
+  "anomalies": {
+    "all": {
+      "series": 58,
+      "windows": 116,
+      "methods": {
+        "brillQ Digest": {
+          "windows_found": {
+            "hits": 79,
+            "n": 116,
+            "share": 0.681,
+            "ci95": [
+              0.5916,
+              0.7589
+            ]
+          },
+          "alarms": 263,
+          "alarms_inside_a_window": {
+            "hits": 104,
+            "n": 263,
+            "share": 0.3954,
+            "ci95": [
+              0.3383,
+              0.4556
+            ]
+          },
+          "false_alarms_per_series": 2.74,
+          "series_without_a_false_alarm": {
+            "hits": 15,
+            "n": 58,
+            "share": 0.2586,
+            "ci95": [
+              0.1635,
+              0.3838
+            ]
+          }
+        },
+        "3 standard deviations, six strongest": {
+          "windows_found": {
+            "hits": 61,
+            "n": 116,
+            "share": 0.5259,
+            "ci95": [
+              0.4356,
+              0.6144
+            ]
+          },
+          "alarms": 268,
+          "alarms_inside_a_window": {
+            "hits": 131,
+            "n": 268,
+            "share": 0.4888,
+            "ci95": [
+              0.4295,
+              0.5484
+            ]
+          },
+          "false_alarms_per_series": 2.36,
+          "series_without_a_false_alarm": {
+            "hits": 22,
+            "n": 58,
+            "share": 0.3793,
+            "ci95": [
+              0.2656,
+              0.508
+            ]
+          }
+        },
+        "3 standard deviations, six strongest events": {
+          "windows_found": {
+            "hits": 72,
+            "n": 116,
+            "share": 0.6207,
+            "ci95": [
+              0.5299,
+              0.7038
+            ]
+          },
+          "alarms": 245,
+          "alarms_inside_a_window": {
+            "hits": 93,
+            "n": 245,
+            "share": 0.3796,
+            "ci95": [
+              0.3211,
+              0.4418
+            ]
+          },
+          "false_alarms_per_series": 2.62,
+          "series_without_a_false_alarm": {
+            "hits": 17,
+            "n": 58,
+            "share": 0.2931,
+            "ci95": [
+              0.1918,
+              0.4201
+            ]
+          }
+        },
+        "3 standard deviations": {
+          "windows_found": {
+            "hits": 92,
+            "n": 116,
+            "share": 0.7931,
+            "ci95": [
+              0.7106,
+              0.8568
+            ]
+          },
+          "alarms": 4490,
+          "alarms_inside_a_window": {
+            "hits": 1665,
+            "n": 4490,
+            "share": 0.3708,
+            "ci95": [
+              0.3568,
+              0.3851
+            ]
+          },
+          "false_alarms_per_series": 48.71,
+          "series_without_a_false_alarm": {
+            "hits": 15,
+            "n": 58,
+            "share": 0.2586,
+            "ci95": [
+              0.1635,
+              0.3838
+            ]
+          }
+        },
+        "robust z-score of 3.5, six strongest": {
+          "windows_found": {
+            "hits": 63,
+            "n": 116,
+            "share": 0.5431,
+            "ci95": [
+              0.4525,
+              0.6309
+            ]
+          },
+          "alarms": 305,
+          "alarms_inside_a_window": {
+            "hits": 142,
+            "n": 305,
+            "share": 0.4656,
+            "ci95": [
+              0.4104,
+              0.5216
+            ]
+          },
+          "false_alarms_per_series": 2.81,
+          "series_without_a_false_alarm": {
+            "hits": 16,
+            "n": 58,
+            "share": 0.2759,
+            "ci95": [
+              0.1775,
+              0.402
+            ]
+          }
+        },
+        "robust z-score of 3.5, six strongest events": {
+          "windows_found": {
+            "hits": 77,
+            "n": 116,
+            "share": 0.6638,
+            "ci95": [
+              0.5738,
+              0.7433
+            ]
+          },
+          "alarms": 295,
+          "alarms_inside_a_window": {
+            "hits": 101,
+            "n": 295,
+            "share": 0.3424,
+            "ci95": [
+              0.2906,
+              0.3982
+            ]
+          },
+          "false_alarms_per_series": 3.34,
+          "series_without_a_false_alarm": {
+            "hits": 8,
+            "n": 58,
+            "share": 0.1379,
+            "ci95": [
+              0.0716,
+              0.2493
+            ]
+          }
+        },
+        "robust z-score of 3.5": {
+          "windows_found": {
+            "hits": 104,
+            "n": 116,
+            "share": 0.8966,
+            "ci95": [
+              0.8279,
+              0.9398
+            ]
+          },
+          "alarms": 34150,
+          "alarms_inside_a_window": {
+            "hits": 6508,
+            "n": 34150,
+            "share": 0.1906,
+            "ci95": [
+              0.1864,
+              0.1948
+            ]
+          },
+          "false_alarms_per_series": 476.59,
+          "series_without_a_false_alarm": {
+            "hits": 7,
+            "n": 58,
+            "share": 0.1207,
+            "ci95": [
+              0.0597,
+              0.2288
+            ]
+          }
+        },
+        "six random points": {
+          "windows_found": {
+            "n": 116,
+            "share": 0.2309
+          },
+          "alarms_inside_a_window": {
+            "n": 348,
+            "share": 0.0886
+          }
+        }
+      },
+      "further_points_mentioned_per_series": 30.5
+    },
+    "development": {
+      "series": 24,
+      "windows": 55,
+      "methods": {
+        "brillQ Digest": {
+          "windows_found": {
+            "hits": 40,
+            "n": 55,
+            "share": 0.7273,
+            "ci95": [
+              0.5977,
+              0.8272
+            ]
+          },
+          "alarms": 116,
+          "alarms_inside_a_window": {
+            "hits": 51,
+            "n": 116,
+            "share": 0.4397,
+            "ci95": [
+              0.3527,
+              0.5305
+            ]
+          },
+          "false_alarms_per_series": 2.71,
+          "series_without_a_false_alarm": {
+            "hits": 6,
+            "n": 24,
+            "share": 0.25,
+            "ci95": [
+              0.12,
+              0.449
+            ]
+          }
+        },
+        "3 standard deviations, six strongest": {
+          "windows_found": {
+            "hits": 29,
+            "n": 55,
+            "share": 0.5273,
+            "ci95": [
+              0.3979,
+              0.6531
+            ]
+          },
+          "alarms": 111,
+          "alarms_inside_a_window": {
+            "hits": 69,
+            "n": 111,
+            "share": 0.6216,
+            "ci95": [
+              0.5288,
+              0.7063
+            ]
+          },
+          "false_alarms_per_series": 1.75,
+          "series_without_a_false_alarm": {
+            "hits": 12,
+            "n": 24,
+            "share": 0.5,
+            "ci95": [
+              0.3143,
+              0.6857
+            ]
+          }
+        },
+        "3 standard deviations, six strongest events": {
+          "windows_found": {
+            "hits": 33,
+            "n": 55,
+            "share": 0.6,
+            "ci95": [
+              0.4681,
+              0.7188
+            ]
+          },
+          "alarms": 102,
+          "alarms_inside_a_window": {
+            "hits": 42,
+            "n": 102,
+            "share": 0.4118,
+            "ci95": [
+              0.3212,
+              0.5088
+            ]
+          },
+          "false_alarms_per_series": 2.5,
+          "series_without_a_false_alarm": {
+            "hits": 8,
+            "n": 24,
+            "share": 0.3333,
+            "ci95": [
+              0.1797,
+              0.5329
+            ]
+          }
+        },
+        "3 standard deviations": {
+          "windows_found": {
+            "hits": 40,
+            "n": 55,
+            "share": 0.7273,
+            "ci95": [
+              0.5977,
+              0.8272
+            ]
+          },
+          "alarms": 1985,
+          "alarms_inside_a_window": {
+            "hits": 1039,
+            "n": 1985,
+            "share": 0.5234,
+            "ci95": [
+              0.5014,
+              0.5453
+            ]
+          },
+          "false_alarms_per_series": 39.42,
+          "series_without_a_false_alarm": {
+            "hits": 7,
+            "n": 24,
+            "share": 0.2917,
+            "ci95": [
+              0.1491,
+              0.4917
+            ]
+          }
+        },
+        "robust z-score of 3.5, six strongest": {
+          "windows_found": {
+            "hits": 30,
+            "n": 55,
+            "share": 0.5455,
+            "ci95": [
+              0.4152,
+              0.6697
+            ]
+          },
+          "alarms": 133,
+          "alarms_inside_a_window": {
+            "hits": 75,
+            "n": 133,
+            "share": 0.5639,
+            "ci95": [
+              0.479,
+              0.6452
+            ]
+          },
+          "false_alarms_per_series": 2.42,
+          "series_without_a_false_alarm": {
+            "hits": 9,
+            "n": 24,
+            "share": 0.375,
+            "ci95": [
+              0.2116,
+              0.5729
+            ]
+          }
+        },
+        "robust z-score of 3.5, six strongest events": {
+          "windows_found": {
+            "hits": 37,
+            "n": 55,
+            "share": 0.6727,
+            "ci95": [
+              0.541,
+              0.7819
+            ]
+          },
+          "alarms": 128,
+          "alarms_inside_a_window": {
+            "hits": 47,
+            "n": 128,
+            "share": 0.3672,
+            "ci95": [
+              0.2887,
+              0.4534
+            ]
+          },
+          "false_alarms_per_series": 3.38,
+          "series_without_a_false_alarm": {
+            "hits": 3,
+            "n": 24,
+            "share": 0.125,
+            "ci95": [
+              0.0434,
+              0.31
+            ]
+          }
+        },
+        "robust z-score of 3.5": {
+          "windows_found": {
+            "hits": 49,
+            "n": 55,
+            "share": 0.8909,
+            "ci95": [
+              0.7817,
+              0.949
+            ]
+          },
+          "alarms": 13264,
+          "alarms_inside_a_window": {
+            "hits": 2739,
+            "n": 13264,
+            "share": 0.2065,
+            "ci95": [
+              0.1997,
+              0.2135
+            ]
+          },
+          "false_alarms_per_series": 438.54,
+          "series_without_a_false_alarm": {
+            "hits": 2,
+            "n": 24,
+            "share": 0.0833,
+            "ci95": [
+              0.0232,
+              0.2585
+            ]
+          }
+        },
+        "six random points": {
+          "windows_found": {
+            "n": 55,
+            "share": 0.2103
+          },
+          "alarms_inside_a_window": {
+            "n": 144,
+            "share": 0.0915
+          }
+        }
+      },
+      "further_points_mentioned_per_series": 22.6
+    },
+    "held_out": {
+      "series": 34,
+      "windows": 61,
+      "methods": {
+        "brillQ Digest": {
+          "windows_found": {
+            "hits": 39,
+            "n": 61,
+            "share": 0.6393,
+            "ci95": [
+              0.5139,
+              0.7483
+            ]
+          },
+          "alarms": 147,
+          "alarms_inside_a_window": {
+            "hits": 53,
+            "n": 147,
+            "share": 0.3605,
+            "ci95": [
+              0.2874,
+              0.4408
+            ]
+          },
+          "false_alarms_per_series": 2.76,
+          "series_without_a_false_alarm": {
+            "hits": 9,
+            "n": 34,
+            "share": 0.2647,
+            "ci95": [
+              0.146,
+              0.4312
+            ]
+          }
+        },
+        "3 standard deviations, six strongest": {
+          "windows_found": {
+            "hits": 32,
+            "n": 61,
+            "share": 0.5246,
+            "ci95": [
+              0.4016,
+              0.6447
+            ]
+          },
+          "alarms": 157,
+          "alarms_inside_a_window": {
+            "hits": 62,
+            "n": 157,
+            "share": 0.3949,
+            "ci95": [
+              0.3218,
+              0.473
+            ]
+          },
+          "false_alarms_per_series": 2.79,
+          "series_without_a_false_alarm": {
+            "hits": 10,
+            "n": 34,
+            "share": 0.2941,
+            "ci95": [
+              0.1683,
+              0.4617
+            ]
+          }
+        },
+        "3 standard deviations, six strongest events": {
+          "windows_found": {
+            "hits": 39,
+            "n": 61,
+            "share": 0.6393,
+            "ci95": [
+              0.5139,
+              0.7483
+            ]
+          },
+          "alarms": 143,
+          "alarms_inside_a_window": {
+            "hits": 51,
+            "n": 143,
+            "share": 0.3566,
+            "ci95": [
+              0.2828,
+              0.438
+            ]
+          },
+          "false_alarms_per_series": 2.71,
+          "series_without_a_false_alarm": {
+            "hits": 9,
+            "n": 34,
+            "share": 0.2647,
+            "ci95": [
+              0.146,
+              0.4312
+            ]
+          }
+        },
+        "3 standard deviations": {
+          "windows_found": {
+            "hits": 52,
+            "n": 61,
+            "share": 0.8525,
+            "ci95": [
+              0.7428,
+              0.9204
+            ]
+          },
+          "alarms": 2505,
+          "alarms_inside_a_window": {
+            "hits": 626,
+            "n": 2505,
+            "share": 0.2499,
+            "ci95": [
+              0.2333,
+              0.2672
+            ]
+          },
+          "false_alarms_per_series": 55.26,
+          "series_without_a_false_alarm": {
+            "hits": 8,
+            "n": 34,
+            "share": 0.2353,
+            "ci95": [
+              0.1244,
+              0.4
+            ]
+          }
+        },
+        "robust z-score of 3.5, six strongest": {
+          "windows_found": {
+            "hits": 33,
+            "n": 61,
+            "share": 0.541,
+            "ci95": [
+              0.4172,
+              0.6599
+            ]
+          },
+          "alarms": 172,
+          "alarms_inside_a_window": {
+            "hits": 67,
+            "n": 172,
+            "share": 0.3895,
+            "ci95": [
+              0.3198,
+              0.4641
+            ]
+          },
+          "false_alarms_per_series": 3.09,
+          "series_without_a_false_alarm": {
+            "hits": 7,
+            "n": 34,
+            "share": 0.2059,
+            "ci95": [
+              0.1035,
+              0.368
+            ]
+          }
+        },
+        "robust z-score of 3.5, six strongest events": {
+          "windows_found": {
+            "hits": 40,
+            "n": 61,
+            "share": 0.6557,
+            "ci95": [
+              0.5305,
+              0.7625
+            ]
+          },
+          "alarms": 167,
+          "alarms_inside_a_window": {
+            "hits": 54,
+            "n": 167,
+            "share": 0.3234,
+            "ci95": [
+              0.2571,
+              0.3976
+            ]
+          },
+          "false_alarms_per_series": 3.32,
+          "series_without_a_false_alarm": {
+            "hits": 5,
+            "n": 34,
+            "share": 0.1471,
+            "ci95": [
+              0.0645,
+              0.3013
+            ]
+          }
+        },
+        "robust z-score of 3.5": {
+          "windows_found": {
+            "hits": 55,
+            "n": 61,
+            "share": 0.9016,
+            "ci95": [
+              0.8016,
+              0.9541
+            ]
+          },
+          "alarms": 20886,
+          "alarms_inside_a_window": {
+            "hits": 3769,
+            "n": 20886,
+            "share": 0.1805,
+            "ci95": [
+              0.1753,
+              0.1857
+            ]
+          },
+          "false_alarms_per_series": 503.44,
+          "series_without_a_false_alarm": {
+            "hits": 5,
+            "n": 34,
+            "share": 0.1471,
+            "ci95": [
+              0.0645,
+              0.3013
+            ]
+          }
+        },
+        "six random points": {
+          "windows_found": {
+            "n": 61,
+            "share": 0.2494
+          },
+          "alarms_inside_a_window": {
+            "n": 204,
+            "share": 0.0866
+          }
+        }
+      },
+      "further_points_mentioned_per_series": 36.1
+    }
+  },
+  "seasonality_hourly": {
+    "all": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 395,
+          "n": 414,
+          "share": 0.9541,
+          "ci95": [
+            0.9294,
+            0.9704
+          ]
+        },
+        "right_period": {
+          "hits": 395,
+          "n": 414,
+          "share": 0.9541,
+          "ci95": [
+            0.9294,
+            0.9704
+          ]
+        },
+        "day": {
+          "hits": 382,
+          "n": 414,
+          "share": 0.9227,
+          "ci95": [
+            0.8929,
+            0.9447
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 413,
+          "n": 414,
+          "share": 0.9976,
+          "ci95": [
+            0.9864,
+            0.9996
+          ]
+        },
+        "right_period": {
+          "hits": 390,
+          "n": 414,
+          "share": 0.942,
+          "ci95": [
+            0.9152,
+            0.9607
+          ]
+        },
+        "day": {
+          "hits": 378,
+          "n": 414,
+          "share": 0.913,
+          "ci95": [
+            0.882,
+            0.9365
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 414,
+          "n": 414,
+          "share": 1.0,
+          "ci95": [
+            0.9908,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 385,
+          "n": 414,
+          "share": 0.93,
+          "ci95": [
+            0.9012,
+            0.9508
+          ]
+        },
+        "day": {
+          "hits": 363,
+          "n": 414,
+          "share": 0.8768,
+          "ci95": [
+            0.8416,
+            0.905
+          ]
+        }
+      }
+    },
+    "development": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 180,
+          "n": 189,
+          "share": 0.9524,
+          "ci95": [
+            0.912,
+            0.9747
+          ]
+        },
+        "right_period": {
+          "hits": 180,
+          "n": 189,
+          "share": 0.9524,
+          "ci95": [
+            0.912,
+            0.9747
+          ]
+        },
+        "day": {
+          "hits": 173,
+          "n": 189,
+          "share": 0.9153,
+          "ci95": [
+            0.8669,
+            0.9472
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 188,
+          "n": 189,
+          "share": 0.9947,
+          "ci95": [
+            0.9706,
+            0.9991
+          ]
+        },
+        "right_period": {
+          "hits": 177,
+          "n": 189,
+          "share": 0.9365,
+          "ci95": [
+            0.8923,
+            0.9633
+          ]
+        },
+        "day": {
+          "hits": 171,
+          "n": 189,
+          "share": 0.9048,
+          "ci95": [
+            0.8545,
+            0.9389
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 189,
+          "n": 189,
+          "share": 1.0,
+          "ci95": [
+            0.9801,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 176,
+          "n": 189,
+          "share": 0.9312,
+          "ci95": [
+            0.8859,
+            0.9594
+          ]
+        },
+        "day": {
+          "hits": 164,
+          "n": 189,
+          "share": 0.8677,
+          "ci95": [
+            0.812,
+            0.9088
+          ]
+        }
+      }
+    },
+    "held_out": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 215,
+          "n": 225,
+          "share": 0.9556,
+          "ci95": [
+            0.9201,
+            0.9757
+          ]
+        },
+        "right_period": {
+          "hits": 215,
+          "n": 225,
+          "share": 0.9556,
+          "ci95": [
+            0.9201,
+            0.9757
+          ]
+        },
+        "day": {
+          "hits": 209,
+          "n": 225,
+          "share": 0.9289,
+          "ci95": [
+            0.8876,
+            0.9558
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 225,
+          "n": 225,
+          "share": 1.0,
+          "ci95": [
+            0.9832,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 213,
+          "n": 225,
+          "share": 0.9467,
+          "ci95": [
+            0.9091,
+            0.9692
+          ]
+        },
+        "day": {
+          "hits": 207,
+          "n": 225,
+          "share": 0.92,
+          "ci95": [
+            0.8771,
+            0.9488
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 225,
+          "n": 225,
+          "share": 1.0,
+          "ci95": [
+            0.9832,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 209,
+          "n": 225,
+          "share": 0.9289,
+          "ci95": [
+            0.8876,
+            0.9558
+          ]
+        },
+        "day": {
+          "hits": 199,
+          "n": 225,
+          "share": 0.8844,
+          "ci95": [
+            0.8361,
+            0.9199
+          ]
+        }
+      }
+    }
+  },
+  "seasonality_monthly": {
+    "all": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 23,
+          "n": 23,
+          "share": 1.0,
+          "ci95": [
+            0.8569,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 23,
+          "n": 23,
+          "share": 1.0,
+          "ci95": [
+            0.8569,
+            1.0
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 23,
+          "n": 23,
+          "share": 1.0,
+          "ci95": [
+            0.8569,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 22,
+          "n": 23,
+          "share": 0.9565,
+          "ci95": [
+            0.7901,
+            0.9923
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 23,
+          "n": 23,
+          "share": 1.0,
+          "ci95": [
+            0.8569,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 22,
+          "n": 23,
+          "share": 0.9565,
+          "ci95": [
+            0.7901,
+            0.9923
+          ]
+        }
+      }
+    },
+    "development": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 13,
+          "n": 13,
+          "share": 1.0,
+          "ci95": [
+            0.7719,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 13,
+          "n": 13,
+          "share": 1.0,
+          "ci95": [
+            0.7719,
+            1.0
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 13,
+          "n": 13,
+          "share": 1.0,
+          "ci95": [
+            0.7719,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 12,
+          "n": 13,
+          "share": 0.9231,
+          "ci95": [
+            0.6669,
+            0.9863
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 13,
+          "n": 13,
+          "share": 1.0,
+          "ci95": [
+            0.7719,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 12,
+          "n": 13,
+          "share": 0.9231,
+          "ci95": [
+            0.6669,
+            0.9863
+          ]
+        }
+      }
+    },
+    "held_out": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 10,
+          "n": 10,
+          "share": 1.0,
+          "ci95": [
+            0.7225,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 10,
+          "n": 10,
+          "share": 1.0,
+          "ci95": [
+            0.7225,
+            1.0
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 10,
+          "n": 10,
+          "share": 1.0,
+          "ci95": [
+            0.7225,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 10,
+          "n": 10,
+          "share": 1.0,
+          "ci95": [
+            0.7225,
+            1.0
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 10,
+          "n": 10,
+          "share": 1.0,
+          "ci95": [
+            0.7225,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 10,
+          "n": 10,
+          "share": 1.0,
+          "ci95": [
+            0.7225,
+            1.0
+          ]
+        }
+      }
+    }
+  },
+  "seasonality_quarterly": {
+    "all": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 11,
+          "n": 13,
+          "share": 0.8462,
+          "ci95": [
+            0.5777,
+            0.9567
+          ]
+        },
+        "right_period": {
+          "hits": 11,
+          "n": 13,
+          "share": 0.8462,
+          "ci95": [
+            0.5777,
+            0.9567
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 11,
+          "n": 13,
+          "share": 0.8462,
+          "ci95": [
+            0.5777,
+            0.9567
+          ]
+        },
+        "right_period": {
+          "hits": 11,
+          "n": 13,
+          "share": 0.8462,
+          "ci95": [
+            0.5777,
+            0.9567
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 12,
+          "n": 13,
+          "share": 0.9231,
+          "ci95": [
+            0.6669,
+            0.9863
+          ]
+        },
+        "right_period": {
+          "hits": 12,
+          "n": 13,
+          "share": 0.9231,
+          "ci95": [
+            0.6669,
+            0.9863
+          ]
+        }
+      }
+    },
+    "development": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 4,
+          "n": 5,
+          "share": 0.8,
+          "ci95": [
+            0.3755,
+            0.9638
+          ]
+        },
+        "right_period": {
+          "hits": 4,
+          "n": 5,
+          "share": 0.8,
+          "ci95": [
+            0.3755,
+            0.9638
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 4,
+          "n": 5,
+          "share": 0.8,
+          "ci95": [
+            0.3755,
+            0.9638
+          ]
+        },
+        "right_period": {
+          "hits": 4,
+          "n": 5,
+          "share": 0.8,
+          "ci95": [
+            0.3755,
+            0.9638
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 5,
+          "n": 5,
+          "share": 1.0,
+          "ci95": [
+            0.5655,
+            1.0
+          ]
+        },
+        "right_period": {
+          "hits": 5,
+          "n": 5,
+          "share": 1.0,
+          "ci95": [
+            0.5655,
+            1.0
+          ]
+        }
+      }
+    },
+    "held_out": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 7,
+          "n": 8,
+          "share": 0.875,
+          "ci95": [
+            0.5291,
+            0.9776
+          ]
+        },
+        "right_period": {
+          "hits": 7,
+          "n": 8,
+          "share": 0.875,
+          "ci95": [
+            0.5291,
+            0.9776
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 7,
+          "n": 8,
+          "share": 0.875,
+          "ci95": [
+            0.5291,
+            0.9776
+          ]
+        },
+        "right_period": {
+          "hits": 7,
+          "n": 8,
+          "share": 0.875,
+          "ci95": [
+            0.5291,
+            0.9776
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 7,
+          "n": 8,
+          "share": 0.875,
+          "ci95": [
+            0.5291,
+            0.9776
+          ]
+        },
+        "right_period": {
+          "hits": 7,
+          "n": 8,
+          "share": 0.875,
+          "ci95": [
+            0.5291,
+            0.9776
+          ]
+        }
+      }
+    }
+  },
+  "seasonality_yearly": {
+    "all": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 9,
+          "n": 499,
+          "share": 0.018,
+          "ci95": [
+            0.0095,
+            0.0339
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 9,
+          "n": 499,
+          "share": 0.018,
+          "ci95": [
+            0.0095,
+            0.0339
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 145,
+          "n": 499,
+          "share": 0.2906,
+          "ci95": [
+            0.2525,
+            0.3319
+          ]
+        }
+      }
+    },
+    "development": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 2,
+          "n": 238,
+          "share": 0.0084,
+          "ci95": [
+            0.0023,
+            0.0301
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 2,
+          "n": 238,
+          "share": 0.0084,
+          "ci95": [
+            0.0023,
+            0.0301
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 74,
+          "n": 238,
+          "share": 0.3109,
+          "ci95": [
+            0.2555,
+            0.3723
+          ]
+        }
+      }
+    },
+    "held_out": {
+      "brillQ Digest": {
+        "names_a_period": {
+          "hits": 7,
+          "n": 261,
+          "share": 0.0268,
+          "ci95": [
+            0.0131,
+            0.0543
+          ]
+        }
+      },
+      "brillQ Digest, no dates given": {
+        "names_a_period": {
+          "hits": 7,
+          "n": 261,
+          "share": 0.0268,
+          "ci95": [
+            0.0131,
+            0.0543
+          ]
+        }
+      },
+      "highest autocorrelation peak": {
+        "names_a_period": {
+          "hits": 71,
+          "n": 261,
+          "share": 0.272,
+          "ci95": [
+            0.2216,
+            0.329
+          ]
+        }
+      }
+    }
+  },
+  "seasonality_r_series": {
+    "all": 43,
+    "with_a_clear_season": 36
+  }
+}

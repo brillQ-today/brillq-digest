@@ -288,6 +288,26 @@ def test_neighbouring_anomalies_are_one_event():
     assert {a["at"] for a in profile_series(short)["anomalies"]} == {"#7", "#16"}
 
 
+def test_regular_series_have_no_anomalies():
+    """A line, a curve and a rhythm on a slope: at the ends there are neighbours on one side only."""
+    line = [0.1 * i for i in range(2400)]
+    assert profile_series(line)["anomalies"] == [] and "season" not in profile_series(line)
+    assert profile_series([(i - 120) ** 2 / 100 for i in range(240)])["anomalies"] == []
+    rhythm = [10 + 0.1 * i + 5 * math.sin(2 * math.pi * i / 24) for i in range(240)]
+    assert profile_series(rhythm)["anomalies"] == []
+    rhythm[100] += 4
+    [found] = profile_series(rhythm)["anomalies"]
+    assert found["at"] == "#100" and 5 <= found["z"] < 1000
+
+
+def test_an_unusual_point_at_the_end_of_a_rising_series_is_told():
+    rng = random.Random(9)
+    values = [100 + 2 * i + rng.gauss(0, 5) for i in range(300)]
+    assert profile_series(values)["anomalies"] == []
+    values[0], values[-1] = values[0] - 70, values[-1] + 70
+    assert {a["at"] for a in profile_series(values)["anomalies"]} == {"#0", "#299"}
+
+
 def test_anomalies_are_exceptions():
     """Long quiet stretches with bursts in between: the bursts are the usual behaviour of this series."""
     rng = random.Random(8)

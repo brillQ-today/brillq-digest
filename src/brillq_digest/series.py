@@ -6,7 +6,7 @@ import math
 from bisect import bisect_left, insort
 from collections.abc import Sequence
 from datetime import datetime
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from typing import Any
 
 from .load import (
@@ -30,6 +30,7 @@ from .stats import (
     rdp,
     std,
     theil_sen,
+    usual_distance,
 )
 from .tokens import count_tokens, name_some
 
@@ -103,29 +104,33 @@ def _without_season(values: Sequence[float], positions: Sequence[int], period: i
     return [value - usual[position % period] + middle for position, value in zip(positions, values)]
 
 
-def _anomalies(values: Sequence[float], baseline: Sequence[float], near: int) -> list[tuple[int, float, int]]:
-    """Points at least five robust standard deviations away from the baseline, the farthest first. Those within
-    ``near`` points of each other are one event, told by its farthest point: its index, z-score and size."""
-    apart = [v - b for v, b in zip(values, baseline)]
-    center = quantile(sorted(apart), 0.5)
-    apart = [a - center for a in apart]
-    far = sorted(map(abs, apart))
-    # anomalies are exceptions: what nine points of ten do is usual, even when most of them hardly move
-    spread = max(1.4826 * quantile(far, 0.5), quantile(far, 0.9) / 1.645)
-    mostly_equal = spread == 0
-    if mostly_equal:
-        spread = 1.2533 * mean(far)
+def _anomalies(values: Sequence[float], window: int) -> list[tuple[int, float, int]]:
+    """Points at least five robust standard deviations away from the median of the ``window`` around them, the
+    farthest first. Those within half a window of each other are one event, told by its farthest point: its
+    index, z-score and size. A point near an end has the window on one side only, so that it is measured by how
+    far the others are from the window on that side of them. The turn of a smooth curve is no anomaly: what the
+    values usually move from one point to the next is taken for usual too."""
+    n, half = len(values), window // 2
+    middles = _rolling_median(values, window)
+    rounding = 1e-9 * max(map(abs, values))
+    move = 1.4826 / math.sqrt(2) * quantile(sorted(abs(b - a) for a, b in pairwise(values)), 0.5)
+    scores = [0.0] * n
+    for ahead, judged in ((0, range(half, n - half)), (half, range(half)), (-half, range(n - half, n))):
+        apart = {i: values[i] - middles[i + ahead] for i in range(max(half - ahead, 0), min(n - half - ahead, n))}
+        center = quantile(sorted(apart.values()), 0.5)
+        apart = {i: a - center if abs(a - center) > rounding else 0.0 for i, a in apart.items()}
+        spread = max(usual_distance(list(apart.values())), move)
+        for i in judged:
+            scores[i] = apart[i] / spread if spread > rounding else 0.0
     events: list[list[int]] = []
-    for i, a in enumerate(apart):
-        if spread and abs(a) >= 5 * spread:
-            if events and i - events[-1][-1] <= near:
+    for i, z in enumerate(scores):
+        if abs(z) >= 5:
+            if events and i - events[-1][-1] <= half:
                 events[-1].append(i)
             else:
                 events.append([i])
-    if mostly_equal and sum(map(len, events)) > 0.05 * len(apart):
-        return []
-    strongest = [(max(event, key=lambda i: abs(apart[i])), len(event)) for event in events]
-    return sorted(((i, apart[i] / spread, size) for i, size in strongest), key=lambda e: -abs(e[1]))
+    strongest = [(max(event, key=lambda i: abs(scores[i])), len(event)) for event in events]
+    return sorted(((i, scores[i], size) for i, size in strongest), key=lambda e: -abs(e[1]))
 
 
 def profile_series(
@@ -235,8 +240,7 @@ def profile_series(
         window = max(5, min((period or 12) + 1, 51))
         smooth = _rolling_median(ys, window)
         # what is usual at this hour or in this month is no anomaly; three rounds are needed to know the usual
-        judged = adjusted if period and positions[-1] >= 3 * period - 1 else ys
-        strange = _anomalies(judged, smooth if judged is ys else _rolling_median(judged, window), window // 2)
+        strange = _anomalies(adjusted if period and positions[-1] >= 3 * period - 1 else ys, window)
         out["anomalies"] = [{"at": _label(ts[i] if has_time else None, i), "value": ys[i], "z": z, "points": points}
                             for i, z, points in strange[:6]]
         out["anomaly_count"] = len(strange)

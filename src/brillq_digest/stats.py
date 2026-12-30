@@ -95,7 +95,8 @@ def explained(groups: Sequence[Sequence[float]]) -> tuple[float, float]:
         end = start + len(group)
         between += len(group) * mean(apart[start:end]) ** 2 if group else 0.0
         start = end
-    eta2 = min(1.0, between / total)
+    eta2 = between / total
+    eta2 = eta2 if eta2 < 1 - 1e-12 else 1.0  # all of it, apart from rounding
     return eta2, 1 - (1 - eta2) * (n - 1) / (n - k)
 
 

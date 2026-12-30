@@ -123,6 +123,9 @@ def test_a_category_that_is_different_in_every_row_explains_nothing():
     assert profile_table(unique)["groups"] == []
     real = {"name": ["a", "b"] * 20, "x": [rng.random() + 5 * (i % 2) for i in range(40)]}
     assert profile_table(real)["groups"][0]["eta2"] > 0.9
+    for s, m, x in ((0.1, 0.2, 1.1), (0.1, 0.3, 0.7), (0.1, 0.2, 4.9)):  # the sums of these are off by a rounding error
+        fixed = {"size": ["s"] * 7 + ["m"] * 5 + ["l"] * 9, "price": [s] * 7 + [m] * 5 + [x] * 9}
+        assert "size explains 100% of the variance" in digest_table(fixed)
 
 
 # reading values

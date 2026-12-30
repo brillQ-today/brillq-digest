@@ -108,6 +108,15 @@ def test_shares_are_not_rounded_to_none_or_all():
     assert ">99% yes" in text and "a >99%, b <1%, c <1%" in text and "1 (>99%), 2 (<1%)" in text
 
 
+def test_skew_is_claimed_only_when_mean_and_tail_agree():
+    table = {"right": [1, 2, 2, 3, 3, 3, 4, 40] * 5, "left": [40, 39, 39, 38, 38, 38, 37, 1] * 5,
+             "both": [-9, 0, 0, 0, 0, 6, 6, 6] * 5, "even": [1, 2, 3, 4, 5, 6, 7, 8] * 5}
+    kinds = {c["name"]: c["skew"] for c in profile_table(table)["columns"]}
+    assert kinds == {"right": "right-skewed", "left": "left-skewed", "both": "unclear", "even": "symmetric"}
+    lines = {line.split(" ")[1]: line for line in digest_table(table, budget=5000).split("\n") if "(integer)" in line}
+    assert "right-skewed" in lines["right"] and "left-skewed" in lines["left"] and "skewed" not in lines["both"] + lines["even"]
+
+
 def test_a_category_that_is_different_in_every_row_explains_nothing():
     rng = random.Random(1)
     unique = {"name": [f"n{i}" for i in range(12)], "x": [rng.random() for _ in range(12)]}

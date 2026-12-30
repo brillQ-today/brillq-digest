@@ -22,7 +22,18 @@ from .load import (
     timestamp,
     zone,
 )
-from .stats import correlation, explained, fmt, mad, mean, pearson, quantile, standardized, std
+from .stats import (
+    correlation,
+    explained,
+    fmt,
+    longer_tail,
+    mad,
+    mean,
+    pearson,
+    quantile,
+    standardized,
+    std,
+)
 from .tokens import count_tokens, name_some
 
 CATEGORY_LIMIT = 50
@@ -49,8 +60,8 @@ def _numeric_summary(values: list[float]) -> dict[str, Any]:
     med = quantile(ordered, 0.5)
     s = std(values)
     skew = "symmetric"
-    if s > 0 and abs(m - med) > 0.2 * s:
-        skew = "right-skewed" if m > med else "left-skewed"
+    if s > 0 and abs(m - med) > 0.2 * s:  # said only when the mean and the longer tail are on the same side
+        skew = "unclear" if (m > med) != (longer_tail(values) > 0) else "right-skewed" if m > med else "left-skewed"
     return {
         "count": len(values),
         "min": ordered[0], "p5": quantile(ordered, 0.05), "p25": q1, "median": med, "mean": m,
@@ -240,7 +251,7 @@ def column_line(info: dict[str, Any]) -> str:
             extra.append(f"{info['negatives']} negative")
         if info["zeros"] > 0.05 * info["count"]:
             extra.append(f"{_percent(info['zeros'] / info['count'])} zeros")
-        if info["skew"] != "symmetric":
+        if info["skew"].endswith("skewed"):
             extra.append(info["skew"])
         if info["infinite"]:
             extra.append(f"{info['infinite']} infinite")

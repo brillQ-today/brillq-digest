@@ -52,6 +52,11 @@ def std(values: Sequence[float]) -> float:
     return largest * math.sqrt(math.fsum(d * d for d in apart) / (n - 1))
 
 
+def longer_tail(values: Sequence[float]) -> float:
+    """The sum of the cubed distances from the mean: positive when the longer tail is on the right."""
+    return math.fsum(d * d * d for d in _deviations(values)[0])
+
+
 def mad(sorted_values: Sequence[float]) -> float:
     median = quantile(sorted_values, 0.5)
     return quantile(sorted(abs(v - median) for v in sorted_values), 0.5)

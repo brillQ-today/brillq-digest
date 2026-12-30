@@ -115,6 +115,19 @@ def test_numbers_of_other_types():
     assert profile_table({"x": [1, 2, NaTType()]})["columns"][0]["missing"] == 1
 
 
+def test_words_that_stand_for_a_missing_value_only_among_numbers():
+    """In a trial "none" is a treatment, and "Na" is sodium. A missing price can be written in any way."""
+    table = {"therapy": ["none", "NA", "drug", "none", "", "drug"] * 5, "element": ["Na", "Cl", "null", "Na", "K", "NaN"] * 5,
+             "price": ["none", "Na", "1.5", "2.5", "?", "3.5"] * 5, "day": ["none", "2026-01-05", "2026-01-06"] * 10,
+             "score": [float(i % 6 in (0, 3)) + (i % 2) / 10 for i in range(30)], "all": ["none"] * 30, "gone": ["NA", "", None] * 10}
+    text = digest_table(table, budget=5000)
+    assert "- therapy (category, 2 values, 33.3% missing): none 50%, drug 50%" in text
+    assert "- element (category, 3 values, 33.3% missing): Na 50%, Cl 25%, K 25%" in text
+    assert "- price (numeric, 50.0% missing): only 3 values: 1.5 (33%)" in text and "- day (date/time, 33.3% missing)" in text
+    assert "- all (category, 1 values): none 100%" in text and "- gone (empty)" in text
+    assert "- score by therapy: none 1.05, drug 0.05 (therapy explains 99% of the variance)" in text
+
+
 def test_one_day_and_month_order_per_column():
     american = ["01/02/2024", "01/13/2024", "12/31/2024"]
     assert datetimes(american)[0] == [datetime(2024, 1, 2), datetime(2024, 1, 13), datetime(2024, 12, 31)]

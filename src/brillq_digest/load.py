@@ -16,7 +16,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-MISSING = {"", "na", "n/a", "nan", "null", "none", "-", "--", "?", "#n/a", "nat"}
+MISSING = {"", "na", "n/a", "nan", "null", "none", "-", "--", "?", "#n/a", "nat"}  # in any spelling
+AS_WRITTEN = {"", "NA", "N/A", "n/a", "#N/A", "NaN", "nan", "NULL", "null", "None", "NaT", "-", "--", "?"}
 TRUE = {"true", "yes", "y", "t", "tak"}
 FALSE = {"false", "no", "n", "f", "nie"}
 _EN_GROUPED = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
@@ -134,11 +135,13 @@ def _columns(header: Sequence[Any], body: Sequence[Sequence[Any]]) -> Columns:
     return columns
 
 
-def is_missing(value: Any) -> bool:
+def is_missing(value: Any, among_words: bool = False) -> bool:
+    """Whether a value stands for a missing one. ``among_words``, only the spellings that programs write count,
+    because "none" can be a treatment there and "Na" sodium; among numbers or dates neither can be a value."""
     if value is None:
         return True
     if isinstance(value, str):
-        return value.strip().lower() in MISSING
+        return value.strip() in AS_WRITTEN if among_words else value.strip().lower() in MISSING
     if type(value).__name__ in ("NaTType", "NAType"):  # pandas
         return True
     try:

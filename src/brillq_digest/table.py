@@ -66,15 +66,9 @@ def _numeric_summary(values: list[float]) -> dict[str, Any]:
 
 
 def profile_column(name: str, raw: list[Any]) -> dict[str, Any]:
-    total = len(raw)
-    missing = sum(1 for v in raw if is_missing(v))
     present = [v for v in raw if not is_missing(v)]
-    info: dict[str, Any] = {"name": name, "rows": total, "missing": missing}
-    if not present:
-        info["kind"] = "empty"
-        return info
     distinct = len({str(v) for v in present})
-    info["distinct"] = distinct
+    info: dict[str, Any] = {"name": name, "rows": len(raw), "missing": len(raw) - len(present), "distinct": distinct}
     nums, share = read_numbers(raw)
     if share >= 0.95 and not booleans(present):
         read = [v for v in nums if v is not None]
@@ -107,14 +101,18 @@ def profile_column(name: str, raw: list[Any]) -> dict[str, Any]:
         info["kind"] = "boolean"
         info["true_share"] = yes / len(present)
         return info
-    texts = [str(v) for v in present]
+    texts = [str(v) for v in raw if not is_missing(v, among_words=True)]
+    if not texts:
+        return {"name": name, "rows": len(raw), "missing": len(raw), "kind": "empty"}
     counts = Counter(texts)
-    if distinct <= CATEGORY_LIMIT or distinct <= 0.05 * len(present):
+    distinct = len(counts)
+    info["missing"], info["distinct"] = len(raw) - len(texts), distinct
+    if distinct <= CATEGORY_LIMIT or distinct <= 0.05 * len(texts):
         info["kind"] = "categorical"
-        info["top"] = [(value, n / len(present)) for value, n in counts.most_common(8)]
+        info["top"] = [(value, n / len(texts)) for value, n in counts.most_common(8)]
         return info
     lengths = sorted(len(t) for t in texts)
-    info["kind"] = "id" if distinct == len(present) and lengths[-1] <= 64 and lengths[0] == lengths[-1] else "text"
+    info["kind"] = "id" if distinct == len(texts) and lengths[-1] <= 64 and lengths[0] == lengths[-1] else "text"
     info["length_median"] = quantile(lengths, 0.5)
     info["length_max"] = lengths[-1]
     info["examples"] = [t[:60] for t, _ in counts.most_common(3)]
@@ -147,12 +145,13 @@ def profile_table(data: Any, *, max_correlations: int = 5, max_groups: int = 3) 
                 correlations.append((a, b, r))
     correlations.sort(key=lambda item: -abs(item[2]))
     groups = []
-    categorical = [i["name"] for i in infos if i["kind"] in ("categorical", "boolean") and 2 <= i.get("distinct", 0) <= 12]
-    for cat in categorical:
+    categorical = {i["name"]: i["kind"] == "categorical" for i in infos
+                   if i["kind"] in ("categorical", "boolean") and 2 <= i["distinct"] <= 12}
+    for cat, words in categorical.items():
         for num, values in numeric.items():
             buckets: dict[str, list[float]] = {}
             for group, value in zip(columns[cat], values):
-                if value is None or is_missing(group):
+                if value is None or is_missing(group, among_words=words):
                     continue
                 buckets.setdefault(str(group), []).append(value)
             if len(buckets) < 2 or sum(map(len, buckets.values())) < 10:

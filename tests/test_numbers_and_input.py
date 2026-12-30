@@ -288,6 +288,15 @@ def test_neighbouring_anomalies_are_one_event():
     assert {a["at"] for a in profile_series(short)["anomalies"]} == {"#7", "#16"}
 
 
+def test_a_long_unusual_stretch_is_told():
+    """Thirty points out of a thousand: a median of only the nearest points would follow them."""
+    for rise in (0, 2):
+        rng = random.Random(14)
+        values = [100 + rise * i + rng.gauss(0, 5) + (60 if 400 <= i < 430 else 0) for i in range(1000)]
+        [found] = profile_series(values)["anomalies"]
+        assert 400 <= int(found["at"][1:]) < 430 and found["points"] >= 25 and 10 < found["z"] < 16
+
+
 def test_regular_series_have_no_anomalies():
     """A line, a curve and a rhythm on a slope: at the ends there are neighbours on one side only."""
     line = [0.1 * i for i in range(2400)]

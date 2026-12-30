@@ -104,14 +104,15 @@ def _without_season(values: Sequence[float], positions: Sequence[int], period: i
     return [value - usual[position % period] + middle for position, value in zip(positions, values)]
 
 
-def _anomalies(values: Sequence[float], window: int) -> list[tuple[int, float, int]]:
-    """Points at least five robust standard deviations away from the median of the ``window`` around them, the
-    farthest first. Those within half a window of each other are one event, told by its farthest point: its
-    index, z-score and size. A point near an end has the window on one side only, so that it is measured by how
-    far the others are from the window on that side of them. The turn of a smooth curve is no anomaly: what the
-    values usually move from one point to the next is taken for usual too."""
-    n, half = len(values), window // 2
-    middles = _rolling_median(values, window)
+def _anomalies(values: Sequence[float], near: int) -> list[tuple[int, float, int]]:
+    """Points at least five robust standard deviations away from the median of the points around them, the
+    farthest first. The window is a tenth of the series (13 to 10,000 points), because the median of a narrower
+    one follows an unusual stretch. Points within ``near`` of each other are one event, told by its farthest
+    point: its index, z-score and size. A point near an end has the window on one side only, so that it is
+    measured by how far the others are from the window on that side of them. The turn of a smooth curve is no
+    anomaly: what the values usually move from one point to the next is taken for usual too."""
+    n, half = len(values), max(6, min(len(values) // 20, 5000))
+    middles = _rolling_median(values, 2 * half + 1)
     rounding = 1e-9 * max(map(abs, values))
     move = 1.4826 / math.sqrt(2) * quantile(sorted(abs(b - a) for a, b in pairwise(values)), 0.5)
     scores = [0.0] * n
@@ -125,7 +126,7 @@ def _anomalies(values: Sequence[float], window: int) -> list[tuple[int, float, i
     events: list[list[int]] = []
     for i, z in enumerate(scores):
         if abs(z) >= 5:
-            if events and i - events[-1][-1] <= half:
+            if events and i - events[-1][-1] <= near:
                 events[-1].append(i)
             else:
                 events.append([i])
@@ -239,8 +240,10 @@ def profile_series(
         out["shifts"] = shifts
         window = max(5, min((period or 12) + 1, 51))
         smooth = _rolling_median(ys, window)
-        # what is usual at this hour or in this month is no anomaly; three rounds are needed to know the usual
-        strange = _anomalies(adjusted if period and positions[-1] >= 3 * period - 1 else ys, window)
+        # what is usual at this hour or in this month is no anomaly, and neither is the trend; three rounds are
+        # needed to know the usual
+        known = adjusted if period and positions[-1] >= 3 * period - 1 else ys
+        strange = _anomalies([y - per_step * (x - xs[0]) for x, y in zip(xs, known)], window // 2)
         out["anomalies"] = [{"at": _label(ts[i] if has_time else None, i), "value": ys[i], "z": z, "points": points}
                             for i, z, points in strange[:6]]
         out["anomaly_count"] = len(strange)

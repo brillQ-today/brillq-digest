@@ -232,7 +232,7 @@ def test_json_in_its_usual_shapes(text, columns, tmp_path):
 
 @pytest.mark.parametrize("text,says", [
     ('{"a": 1, "b": [1, 2', "not valid JSON.*line 1 column 20"), ('[{"a": 1}] and more', "not valid JSON"), ('[{"a": 1}, 5]', "neither all objects nor all lists"),
-    ('{"orders": [{"a": 1}], "customers": [{"b": 2}]}', r"several tables \(orders, customers\)"), ('{"a":' * 100_000, "nested too deeply")])
+    ('{"orders": [{"a": 1}], "customers": [{"b": 2}]}', r"several tables \(orders, customers\)"), ('{"a":' * 100_000 + "1" + "}" * 100_000, "nested too deeply")])
 def test_json_that_is_no_table(text, says, tmp_path, capsys):
     with pytest.raises(ValueError, match=says):
         load_table(text)

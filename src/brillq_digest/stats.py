@@ -213,17 +213,21 @@ def best_period(values: Sequence[float], candidates: Sequence[int] | None = None
     lags = [lag for lag in (candidates or range(2, n // 3 + 1)) if 2 <= lag < n // 2]
     if not lags:
         return None
-    scores = {lag: autocorrelation(detrended, lag) for lag in lags}
-    best = None
-    for lag, score in scores.items():
-        if math.isnan(score) or score < minimum:
+    known: dict[int, float] = {}
+
+    def score(lag: int) -> float:
+        if lag not in known:
+            known[lag] = autocorrelation(detrended, lag)
+        return known[lag]
+
+    best: tuple[int, float] | None = None
+    for lag in lags:
+        if score(lag) < (best[1] + 0.02 if best else minimum) or math.isnan(score(lag)):
             continue
-        before = autocorrelation(detrended, lag - 1)
-        after = autocorrelation(detrended, lag + 1)
-        peak = (math.isnan(before) or score >= before) and (math.isnan(after) or score >= after)
-        dip = min(autocorrelation(detrended, max(1, lag * k // 12)) for k in (3, 4, 6, 8, 9))
-        if peak and score >= dip + 0.05 and (best is None or score > best[1] + 0.02):
-            best = (lag, score)
+        peak = not (score(lag - 1) > score(lag) or score(lag + 1) > score(lag))
+        dip = min(score(max(1, lag * k // 12)) for k in (3, 4, 6, 8, 9))
+        if peak and score(lag) >= dip + 0.05:
+            best = lag, score(lag)
     return best
 
 

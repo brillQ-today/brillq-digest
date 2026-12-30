@@ -10,9 +10,11 @@
 <p align="center"><b>A 50,000-token table in under 500 tokens, with every number computed, not guessed.</b></p>
 
 <p align="center">
+  <a href="https://github.com/brillQ824/brillq-digest/actions/workflows/ci.yml"><img alt="Status of the tests on Linux, macOS and Windows" src="https://img.shields.io/github/actions/workflow/status/brillQ824/brillq-digest/ci.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=tests%20on%20Linux%20%C2%B7%20macOS%20%C2%B7%20Windows"></a>
+  <a href="https://github.com/brillQ824/brillq-digest/tree/coverage"><img alt="Share of the code that the tests run" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FbrillQ824%2Fbrillq-digest%2Fcoverage%2Fbadge.json&style=flat-square&labelColor=2A2F35"></a>
+  <br>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-C9971C?style=flat-square&labelColor=2A2F35&logo=python&logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-C9971C?style=flat-square&labelColor=2A2F35">
-  <img alt="Tested on Linux, macOS and Windows" src="https://img.shields.io/badge/tested%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-C9971C?style=flat-square&labelColor=2A2F35">
   <img alt="numbers: computed, not guessed" src="https://img.shields.io/badge/numbers-computed%2C%20not%20guessed-C9971C?style=flat-square&labelColor=2A2F35">
   <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-C9971C?style=flat-square&labelColor=2A2F35"></a>
 </p>
@@ -39,7 +41,7 @@
 ## 🚀 Quick start
 
 ```bash
-pip install brillq-digest
+pip install git+https://github.com/brillQ824/brillq-digest
 brillq-digest demo
 ```
 
@@ -138,7 +140,7 @@ Both examples use the made-up data of the built-in demo (`brillq_digest.demo.ord
 ## 📦 Install
 
 ```bash
-pip install brillq-digest
+pip install git+https://github.com/brillQ824/brillq-digest
 ```
 
 Python 3.10 or newer, no dependencies. pandas data frames are accepted but not required.
@@ -215,4 +217,3 @@ Contact: hello@brillq.today
 ## 🔗 Links
 
 - [brillq.today](https://brillq.today)
-- [PyPI](https://pypi.org/project/brillq-digest/)

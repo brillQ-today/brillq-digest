@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
+import itertools
 import math
 import re
+import sys
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -16,10 +21,12 @@ TRUE = {"true", "yes", "y", "t", "tak"}
 FALSE = {"false", "no", "n", "f", "nie"}
 _EN_GROUPED = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
 _PL_NUMBER = re.compile(r"^[+-]?\d{1,3}([ \u00a0\u202f]\d{3})*(,\d+)?$|^[+-]?\d+,\d+$")
-_DATE_FORMATS = [
-    "%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M", "%d.%m.%Y", "%d/%m/%Y %H:%M", "%d/%m/%Y",
-    "%m/%d/%Y %H:%M", "%m/%d/%Y", "%Y/%m/%d %H:%M", "%Y/%m/%d", "%Y-%m-%d %H:%M", "%Y%m%d",
-]
+_CLOCK = r"(\d{1,2}):(\d\d)(?::(\d\d)(?:[.,](\d+))?)?\s*([ap]\.?m\.?)?\s*(z|utc|[+-]\d\d(?::?\d\d)?)?"
+_DATE = re.compile(rf"(\d{{1,4}})([-./])(\d{{1,2}})\2(\d{{1,4}})(?:(?:t|,?\s+){_CLOCK})?", re.I)
+_COMPACT = re.compile(r"(\d{4})(\d\d)(\d\d)(?:t(\d\d):?(\d\d)(?::?(\d\d)(?:[.,](\d+))?)?(z|[+-]\d\d(?::?\d\d)?)?)?", re.I)
+_MONTH = re.compile(r"((?:1[5-9]|2[0-2])\d\d)[-/](0[1-9]|1[0-2])")
+_WEEK = re.compile(r"(\d{4})-?W(\d\d)(?:-?(\d))?", re.I)
+_DAY_MONTH = re.compile(r"(\d{1,2})([-/])(\d{1,2})\2\d{4}\b")
 
 Columns = dict[str, list[Any]]
 
@@ -31,11 +38,10 @@ def load_table(data: Any, *, delimiter: str | None = None) -> Columns:
         return {str(k): list(v) for k, v in frame.items()}
     if isinstance(data, Mapping):
         return {str(k): list(v) for k, v in data.items()}
-    if isinstance(data, Path) or (isinstance(data, str) and "\n" not in data and Path(data).is_file()):
-        text = Path(data).read_text(encoding="utf-8-sig")
-        return _from_csv(text, delimiter)
+    if isinstance(data, Path) or (isinstance(data, str) and _is_path(data)):
+        return parse_csv(decode(Path(data).read_bytes()), delimiter)
     if isinstance(data, str):
-        return _from_csv(data, delimiter)
+        return parse_csv(data, delimiter)
     rows = list(data)
     if not rows:
         return {}
@@ -47,46 +53,116 @@ def load_table(data: Any, *, delimiter: str | None = None) -> Columns:
                     names.append(key)
         return {str(name): [row.get(name) for row in rows] for name in names}
     if isinstance(rows[0], (list, tuple)):
-        header, body = rows[0], rows[1:]
-        return {str(name): [r[i] if i < len(r) else None for r in body] for i, name in enumerate(header)}
+        return _columns(rows[0], rows[1:])
     return {"value": rows}
 
 
-def _from_csv(text: str, delimiter: str | None) -> Columns:
+def _is_path(text: str) -> bool:
+    """Whether a string names a file. One line without a delimiter can be nothing else."""
+    if "\n" in text or "\r" in text or not text.strip():
+        return False
+    try:
+        if Path(text).is_file():
+            return True
+    except (OSError, ValueError):  # too long, or characters no file name can have
+        return False
+    return not re.search(r"[,;\t|]", text) or text.lower().endswith((".csv", ".tsv", ".txt"))
+
+
+def decode(data: bytes) -> str:
+    """UTF-8 text, or UTF-16 when the byte order mark says so (the "Unicode text" of spreadsheets)."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16")
+    return data.decode("utf-8-sig")
+
+
+def _delimiter(text: str) -> str:
+    """The delimiter that splits the header and splits the rows after it into as many fields. A header
+    that none of them splits means one column, whose values may hold a comma."""
     sample = text[:20000]
-    if delimiter is None:
-        try:
-            delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
-        except csv.Error:
-            delimiter = ","
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
-    rows = [row for row in reader if row]
-    if not rows:
-        return {}
-    header = [name.strip() or f"column_{i + 1}" for i, name in enumerate(rows[0])]
-    return {name: [r[i] if i < len(r) else None for r in rows[1:]] for i, name in enumerate(header)}
+    best = (0.0, 0, "\x1f")
+    for candidate in ",;\t|":
+        rows = [row for row in csv.reader(io.StringIO(sample), delimiter=candidate, skipinitialspace=True) if row]
+        if len(sample) < len(text) and len(rows) > 1:
+            rows.pop()  # cut in the middle
+        fields = len(rows[0]) if rows else 0
+        if fields > 1:
+            share = sum(1 for row in rows if len(row) == fields) / len(rows)
+            if (share, fields) > best[:2]:
+                best = (share, fields, candidate)
+    return best[2]
+
+
+def parse_csv(text: str, delimiter: str | None = None) -> Columns:
+    """Columns of a CSV text; the delimiter is found when it is not given."""
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    limit = csv.field_size_limit(min(sys.maxsize, 2**31 - 1))  # long texts are data, not an error
+    try:
+        delimiter = delimiter or _delimiter(text)
+        rows = [row for row in csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=True) if row]
+        if rows and "\n" in rows[-1][-1]:
+            _check_quotes(text, delimiter, rows[-1][-1])
+    finally:
+        csv.field_size_limit(limit)
+    return _columns(rows[0], rows[1:]) if rows else {}
+
+
+def _check_quotes(text: str, delimiter: str, last: str) -> None:
+    """A quotation mark that is never closed would swallow the rest of the file."""
+    try:
+        for _ in csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=True, strict=True):
+            pass
+    except csv.Error as error:
+        if "unexpected end of data" in str(error):
+            line = text.count("\n") - last.count("\n") + 1
+            raise ValueError(f"the quotation mark opened in line {line} is never closed") from None
+
+
+def _columns(header: Sequence[Any], body: Sequence[Sequence[Any]]) -> Columns:
+    """Columns under distinct names; values beyond the header get columns of their own."""
+    width = len(header)
+    for row in body:
+        if len(row) > width and any(not is_missing(v) for v in row[width:]):
+            width = len(row)
+    columns: Columns = {}
+    for i in range(width):
+        base = (str(header[i]).strip() if i < len(header) else "") or f"column_{i + 1}"
+        name, number = base, 2
+        while name in columns:
+            name, number = f"{base}_{number}", number + 1
+        columns[name] = [row[i] if i < len(row) else None for row in body]
+    return columns
 
 
 def is_missing(value: Any) -> bool:
     if value is None:
         return True
-    if isinstance(value, float) and math.isnan(value):
+    if isinstance(value, str):
+        return value.strip().lower() in MISSING
+    if type(value).__name__ in ("NaTType", "NAType"):  # pandas
         return True
-    return isinstance(value, str) and value.strip().lower() in MISSING
+    try:
+        return bool(value != value)
+    except Exception:
+        return False
 
 
 def numbers(values: Sequence[Any]) -> tuple[list[float | None], float]:
-    """Values as floats (None when missing or not a number) and the share that parsed."""
-    present = [v for v in values if not is_missing(v)]
+    """Values as finite floats (None when missing, infinite or not a number) and the share that parsed."""
+    parsed, share = read_numbers(values)
+    return [None if v is None or math.isinf(v) else v for v in parsed], share
+
+
+def read_numbers(values: Sequence[Any]) -> tuple[list[float | None], float]:
+    """Like ``numbers``, with infinite values kept."""
+    missing = [is_missing(v) for v in values]
+    present = len(values) - sum(missing)
     if not present:
         return [None] * len(values), 0.0
-    if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in present):
-        return [None if is_missing(v) else float(v) for v in values], 1.0
     best: tuple[float, list[float | None]] = (-1.0, [])
     for mode in ("plain", "en", "pl"):
-        parsed = [_number(v, mode) for v in values]
-        ok = sum(1 for v, p in zip(values, parsed) if not is_missing(v) and p is not None)
-        share = ok / len(present)
+        parsed = [None if gone else _number(v, mode) for v, gone in zip(values, missing)]
+        share = sum(1 for v in parsed if v is not None) / present
         if share > best[0]:
             best = (share, parsed)
         if share == 1.0:
@@ -95,18 +171,21 @@ def numbers(values: Sequence[Any]) -> tuple[list[float | None], float]:
 
 
 def _number(value: Any, mode: str) -> float | None:
-    if is_missing(value) or isinstance(value, bool):
+    if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return float(value)
+        try:
+            return float(value)
+        except OverflowError:
+            return math.inf if value > 0 else -math.inf
     text = str(value).strip().replace("%", "").strip()
     try:
         if mode == "plain":
-            return float(text)
+            return float(text) if "_" not in text else None
         if mode == "en":
             if _EN_GROUPED.match(text):
                 return float(text.replace(",", ""))
-            return float(text) if "," not in text else None
+            return float(text) if "," not in text and "_" not in text else None
         if mode == "pl":
             if _PL_NUMBER.match(text):
                 return float(re.sub(r"[ \u00a0\u202f]", "", text).replace(",", "."))
@@ -116,40 +195,143 @@ def _number(value: Any, mode: str) -> float | None:
     return None
 
 
-def to_datetime(value: Any) -> datetime | None:
+def _moment(year: int, month: int, day: int, clock: Sequence[str | None]) -> datetime | None:
+    hour, minute, second, fraction, half, zone = clock
+    try:
+        moment = datetime(year, month, day, int(hour or 0), int(minute or 0), int(second or 0),
+                          int((fraction or "0")[:6].ljust(6, "0")))
+        if half:
+            if not 1 <= moment.hour <= 12:
+                return None
+            moment = moment.replace(hour=moment.hour % 12 + (12 if half.lower().startswith("p") else 0))
+        if zone:
+            digits = zone[1:].replace(":", "").ljust(4, "0") if zone[0] in "+-" else "0000"
+            offset = timedelta(hours=int(digits[:2]), minutes=int(digits[2:]))
+            moment = moment.replace(tzinfo=timezone(-offset if zone[0] == "-" else offset))
+    except ValueError:
+        return None
+    return moment
+
+
+def to_datetime(value: Any, day_first: bool = True) -> datetime | None:
+    """A date or time in ISO or a common day and month order; ``day_first`` decides what 01/02/2024 is."""
     if isinstance(value, datetime):
         return value
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day)
     if is_missing(value) or isinstance(value, (int, float)):
         return None
     text = str(value).strip()
     if len(text) < 6 or not text[0].isdigit():
         return None
-    candidate = text[:-1] + "+00:00" if text.endswith("Z") else text
-    try:
-        return datetime.fromisoformat(candidate)
-    except ValueError:
-        pass
-    for pattern in _DATE_FORMATS:
+    if match := _DATE.fullmatch(text):
+        first, separator, second, third, *clock = match.groups()
+        if len(first) == 4 and len(third) <= 2:
+            return _moment(int(first), int(second), int(third), clock)
+        if len(first) > 2 or len(third) != 4:
+            return None
+        day, month = (first, second) if day_first or separator == "." else (second, first)
+        return _moment(int(third), int(month), int(day), clock)
+    if match := _MONTH.fullmatch(text):
+        return datetime(int(match[1]), int(match[2]), 1)
+    if match := _COMPACT.fullmatch(text):
+        year, month, day, hour, minute, seconds, fraction, zone = match.groups()
+        return _moment(int(year), int(month), int(day), (hour, minute, seconds, fraction, None, zone))
+    if match := _WEEK.fullmatch(text):
         try:
-            return datetime.strptime(text, pattern)
+            return datetime.fromisocalendar(int(match[1]), int(match[2]), int(match[3] or 1))
         except ValueError:
-            continue
+            return None
     return None
 
 
+def _day_first(values: Iterable[Any]) -> bool:
+    """The order of day and month in a column: what most of the values that leave no doubt say, else day first."""
+    day = month = 0
+    for value in values:
+        match = _DAY_MONTH.match(value.strip()) if isinstance(value, str) else None
+        if match:
+            day += int(match[1]) > 12
+            month += int(match[3]) > 12
+    return day >= month
+
+
 def datetimes(values: Sequence[Any]) -> tuple[list[datetime | None], float]:
+    """Values as datetimes, read with one order of day and month, and the share that parsed. Times with
+    different offsets are given in UTC (a time without an offset counts as UTC)."""
     present = [v for v in values if not is_missing(v)]
     if not present:
         return [None] * len(values), 0.0
-    parsed = [to_datetime(v) for v in values]
-    ok = sum(1 for v, p in zip(values, parsed) if not is_missing(v) and p is not None)
-    return parsed, ok / len(present)
+    day_first = _day_first(present)
+    known: dict[str, datetime | None] = {}
+    parsed: list[datetime | None] = []
+    for value in values:
+        if isinstance(value, str):
+            if value not in known:
+                known[value] = to_datetime(value, day_first)
+            parsed.append(known[value])
+        else:
+            parsed.append(None if is_missing(value) else to_datetime(value))
+    share = sum(1 for m in parsed if m is not None) / len(present)
+    if len({m.tzinfo for m in parsed if m is not None}) > 1:
+        parsed = [None if m is None else (m.replace(tzinfo=timezone.utc) if m.tzinfo is None
+                                          else m.astimezone(timezone.utc)) for m in parsed]
+    return parsed, share
 
 
 def timestamp(value: datetime) -> float:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.timestamp()
+
+
+def label(moment: datetime) -> str:
+    """The date, with as much of the time as is not zero."""
+    text = moment.replace(tzinfo=None).isoformat(" ")
+    if not (moment.hour or moment.minute or moment.second or moment.microsecond):
+        return text[:10]
+    return text.rstrip("0") if moment.microsecond else text if moment.second else text[:16]
+
+
+def zone(moment: datetime) -> str:
+    """" UTC+02:00", " Europe/Warsaw", or nothing for a time without a zone."""
+    if moment.tzinfo is None:
+        return ""
+    return " " + str(getattr(moment.tzinfo, "key", None) or moment.tzinfo)
+
+
+@dataclass
+class Spacing:
+    """How the times of sorted rows follow each other."""
+
+    step: float  # seconds; the most common one, or the median when there is no regular step
+    regular: bool
+    positions: list[int]  # number of steps since the first time
+    gaps: int
+    gap_points: int
+    repeated: int
+
+
+def spacing(moments: Sequence[datetime]) -> Spacing | None:
+    stamps = [timestamp(m) for m in moments]
+    apart = [round(b - a, 6) for a, b in itertools.pairwise(stamps) if b > a]
+    if not apart or not any(apart):
+        return None
+    step, count = Counter(d for d in apart if d).most_common(1)[0]
+    middle = sorted(apart)[len(apart) // 2]
+    if middle >= 28 * 86400 and (len({m.day for m in moments}) == 1
+                                 or all((m + timedelta(days=1)).day == 1 for m in moments)):
+        # months, quarters and years differ in length, so they are counted in the calendar
+        months = [m.year * 12 + m.month for m in moments]
+        unit, count = Counter(b - a for a, b in itertools.pairwise(months) if b > a).most_common(1)[0]
+        positions = [round((m - months[0]) / unit) for m in months]
+        regular = count >= 0.8 * len(apart)
+    else:
+        regular = count >= 0.8 * len(apart)
+        step = step if regular else middle or step
+        positions = [round((s - stamps[0]) / step) for s in stamps]
+    holes = [b - a for a, b in itertools.pairwise(positions) if b - a > 1] if regular else []
+    return Spacing(step, regular, positions, len(holes), sum(holes) - len(holes), len(stamps) - 1 - len(apart))
 
 
 def booleans(values: Iterable[Any]) -> bool:

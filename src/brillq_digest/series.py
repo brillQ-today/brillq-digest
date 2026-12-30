@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
-import itertools
 import math
-from collections import Counter
+from bisect import bisect_left, insort
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import datetime
+from itertools import accumulate
 from typing import Any
 
-from .load import datetimes, is_missing, load_table, numbers, timestamp
+from .load import (
+    Columns,
+    datetimes,
+    is_missing,
+    label,
+    load_table,
+    numbers,
+    spacing,
+    timestamp,
+    zone,
+)
 from .stats import best_period, fmt, level_shifts, mad, mean, quantile, rdp, std, theil_sen
 
 _SEASONS = {  # step in seconds -> candidate periods (in steps) and their names
@@ -25,20 +35,46 @@ _SEASONS = {  # step in seconds -> candidate periods (in steps) and their names
 
 
 def _label(moment: datetime | None, index: int) -> str:
-    if moment is None:
-        return f"#{index}"
-    if moment.hour or moment.minute or moment.second:
-        return moment.strftime("%Y-%m-%d %H:%M")
-    return moment.strftime("%Y-%m-%d")
+    return f"#{index}" if moment is None else label(moment)
 
 
 def _rolling_median(values: Sequence[float], window: int) -> list[float]:
     half = window // 2
+    inside = sorted(values[:half])
     out = []
     for i in range(len(values)):
-        segment = sorted(values[max(0, i - half) : i + half + 1])
-        out.append(quantile(segment, 0.5))
+        if i + half < len(values):
+            insort(inside, values[i + half])
+        if i > half:
+            del inside[bisect_left(inside, values[i - half - 1])]
+        out.append(quantile(inside, 0.5))
     return out
+
+
+def _change(after: float, before: float, scale: float) -> float:
+    """Relative change; not a number from a level that is zero apart from rounding."""
+    return (after - before) / abs(before) if abs(before) > 1e-9 * scale else math.nan
+
+
+def _level(values: Sequence[float]) -> float:
+    """The mean, with values far from the median pulled in."""
+    ordered = sorted(values)
+    median = quantile(ordered, 0.5)
+    reach = 4 * 1.4826 * mad(ordered)
+    return mean([min(max(v, median - reach), median + reach) for v in values])
+
+
+def _sharpen(values: Sequence[float], index: int, reach: int, span: int) -> int:
+    """The split within ``reach`` of ``index`` that best divides the values around it into two levels."""
+    start, end = max(0, index - span), min(len(values), index + span)
+    sums = [0.0, *accumulate(values[start:end])]
+    n = end - start
+
+    def between(cut: int) -> float:
+        left = cut - start
+        return (sums[left] / left - (sums[n] - sums[left]) / (n - left)) ** 2 * left * (n - left)
+
+    return max(range(max(start + 1, index - reach), min(end - 1, index + reach) + 1), key=between)
 
 
 def profile_series(
@@ -50,20 +86,27 @@ def profile_series(
 ) -> dict[str, Any]:
     """Machine-readable profile of one series. ``times`` are datetimes or date strings."""
     parsed, _ = numbers(list(values))
-    moments: list[datetime | None] = list(datetimes(list(times))[0]) if times is not None else [None] * len(parsed)
-    pairs = [(m, v) for m, v in zip(moments, parsed) if v is not None]
-    if times is not None:
-        pairs = [(m, v) for m, v in pairs if m is not None]
-        pairs.sort(key=lambda p: timestamp(p[0]))  # type: ignore[arg-type]
-    missing = len(parsed) - len(pairs)
-    ys = [v for _, v in pairs]
-    ts = [m for m, _ in pairs]
+    ts: list[datetime] = []
+    if times is None:
+        ys = [v for v in parsed if v is not None]
+    else:
+        times = list(times)
+        if len(times) != len(parsed):
+            raise ValueError(f"{name}: {len(parsed)} values but {len(times)} times")
+        moments, readable = datetimes(times)
+        written = next((t for t in times if not is_missing(t)), None)
+        if not readable and written is not None:
+            raise ValueError(f"the times hold no dates that can be read (the first is {str(written)[:40]!r})")
+        pairs = sorted(((m, v) for m, v in zip(moments, parsed) if m is not None and v is not None),
+                       key=lambda p: timestamp(p[0]))
+        ts, ys = [m for m, _ in pairs], [v for _, v in pairs]
     n = len(ys)
+    missing = len(parsed) - n
     out: dict[str, Any] = {"name": name, "points": n, "missing": missing}
     if n == 0:
         return out
-    has_time = times is not None and n > 0
-    xs = [timestamp(m) for m in ts] if has_time else [float(i) for i in range(n)]  # type: ignore[arg-type]
+    has_time = bool(ts)
+    xs = [timestamp(m) for m in ts] if has_time else [float(i) for i in range(n)]
     ordered = sorted(ys)
     imax = max(range(n), key=lambda i: ys[i])
     imin = min(range(n), key=lambda i: ys[i])
@@ -73,20 +116,18 @@ def profile_series(
         "min": ys[imin], "min_at": _label(ts[imin] if has_time else None, imin),
         "max": ys[imax], "max_at": _label(ts[imax] if has_time else None, imax),
     })
-    step = None
-    if has_time and n > 2:
-        diffs = Counter(round(b - a, 3) for a, b in itertools.pairwise(xs) if b > a)
-        if diffs:
-            step = diffs.most_common(1)[0][0]
-            gaps = [(a, b) for a, b in itertools.pairwise(xs) if b - a > 1.5 * step]
-            out["step_seconds"] = step
-            out["gaps"] = len(gaps)
-            out["gap_points"] = int(sum(round((b - a) / step) - 1 for a, b in gaps))
+    size = max(map(abs, ys))
+    steps = spacing(ts) if has_time and n > 2 else None
+    step = None  # seconds between points, when one point follows another at a regular pace
+    if steps:
+        out["step_seconds"], out["regular"] = steps.step, steps.regular
+        out["gaps"], out["gap_points"], out["repeated_times"] = steps.gaps, steps.gap_points, steps.repeated
+        if steps.regular and not steps.repeated:
+            step = steps.step
     if n >= 3:
         per_step = theil_sen(list(range(n)), ys) if not has_time else theil_sen(xs, ys)
         tenth = max(1, n // 10)
         head, tail = mean(ys[:tenth]), mean(ys[-tenth:])
-        change = (tail - head) / abs(head) if head else math.nan
         spread = out["std"] or 1.0
         total_move = per_step * ((xs[-1] - xs[0]) if has_time else (n - 1))
         direction = "flat"
@@ -96,7 +137,7 @@ def profile_series(
             "direction": direction,
             "per_day": per_step * 86400 if has_time else None,
             "per_step": per_step if not has_time else None,
-            "head_mean": head, "tail_mean": tail, "change": change,
+            "head_mean": head, "tail_mean": tail, "change": _change(tail, head, size),
         }
     if n >= 16:
         candidates = None
@@ -106,17 +147,20 @@ def profile_series(
             if abs(math.log(options[0] / step)) < 0.2:
                 candidates = [p for p, _ in options[1] if p * 2 < n]
                 names = dict(options[1])
-        if candidates is None and n <= 3000:
-            candidates = list(range(2, min(n // 3, 400) + 1))
+        if candidates is None:  # looked for in the latest points of a long series, then checked on all
+            recent_ys = ys[-3000:]
+            likely = best_period(recent_ys, list(range(2, min(len(recent_ys) // 3, 400) + 1)))
+            candidates = [likely[0]] if likely else []
         if candidates:
             found = best_period(ys, candidates)
             if found:
                 out["season"] = {"period": found[0], "strength": found[1], "name": names.get(found[0])}
+    smooth: list[float] = ys
     if n >= 20:
         period = out.get("season", {}).get("period")
         adjusted = list(ys)
         if period:
-            positions = [round((x - xs[0]) / step) for x in xs] if step else list(range(n))
+            positions = steps.positions if steps and step else list(range(n))
             phases: dict[int, list[float]] = {}
             for pos, y in zip(positions, ys):
                 phases.setdefault(pos % period, []).append(y)
@@ -125,7 +169,7 @@ def profile_series(
             adjusted = [y - profile_by_phase[pos % period] + level for pos, y in zip(positions, ys)]
         adj_sorted = sorted(adjusted)
         center0 = quantile(adj_sorted, 0.5)
-        scale0 = 1.4826 * mad(adj_sorted) or 1.0
+        scale0 = 1.4826 * mad(adj_sorted) or std(adjusted) or 1.0
         clipped = [min(max(v, center0 - 4 * scale0), center0 + 4 * scale0) for v in adjusted]
         width = max(10, period or 0)
         work, factor = clipped, 1
@@ -137,25 +181,29 @@ def profile_series(
         for cut in level_shifts(work, width):
             idx = min(n - 1, cut * factor)
             span = width * factor
-            before = mean(clipped[max(0, idx - span) : idx])
-            after = mean(clipped[idx : idx + span])
+            idx = _sharpen(clipped, idx, max(width // 2, 2) * factor, span)
+            before = _level(adjusted[max(0, idx - span) : idx])
+            after = _level(adjusted[idx : idx + span])
             shifts.append({"at": _label(ts[idx] if has_time else None, idx), "before": before, "after": after})
         out["shifts"] = shifts
         window = (out.get("season", {}).get("period") or 12) + 1
         window = max(5, min(window, 51))
-        baseline = _rolling_median(ys, window) if n <= 20000 else [quantile(ordered, 0.5)] * n
-        if n <= 20000:
-            out["_baseline"] = baseline
+        smooth = baseline = _rolling_median(ys, window)
         residuals = [y - b for y, b in zip(ys, baseline)]
         res_sorted = sorted(residuals)
         center = quantile(res_sorted, 0.5)
         spread = 1.4826 * mad(res_sorted)
-        anomalies = []
+        mostly_equal = spread == 0
+        if mostly_equal:
+            spread = 1.2533 * mean([abs(r - center) for r in residuals])
+        anomalies: list[dict[str, Any]] = []
         if spread > 0:
             for i, r in enumerate(residuals):
                 z = (r - center) / spread
                 if abs(z) >= 5:
                     anomalies.append({"at": _label(ts[i] if has_time else None, i), "value": ys[i], "z": z})
+        if mostly_equal and len(anomalies) > 0.05 * n:
+            anomalies = []  # too many of them to be exceptions
         anomalies.sort(key=lambda a: -abs(a["z"]))
         out["anomalies"] = anomalies[:6]
         out["anomaly_count"] = len(anomalies)
@@ -165,9 +213,8 @@ def profile_series(
         if 2 * recent <= n:
             now, before = mean(ys[-recent:]), mean(ys[-2 * recent : -recent])
             out["recent"] = {"points": recent, "mean": now, "before": before,
-                             "change": (now - before) / abs(before) if before else math.nan}
+                             "change": _change(now, before, size)}
     if n >= 3:
-        smooth = out.pop("_baseline", None) or ys
         sample = list(range(n)) if n <= 5000 else list(range(0, n, math.ceil(n / 5000)))
         keep = rdp([(xs[i], smooth[i]) for i in sample], key_points)
         out["shape"] = [(_label(ts[sample[k]] if has_time else None, sample[k]), smooth[sample[k]]) for k in keep]
@@ -186,21 +233,23 @@ def _period_text(season: dict[str, Any], step: float | None) -> str:
 
 def render_series(profile: dict[str, Any], budget: int = 400) -> str:
     limit = budget * 4
-    name = profile["name"]
+    name = " ".join(str(profile["name"]).split())
     n = profile["points"]
     if n == 0:
         return f"Series {name}: no numeric values."
     head = f"Series {name}: {n:,} points"
     if profile.get("start") is not None:
-        head += f", {_label(profile['start'], 0)} to {_label(profile['end'], n - 1)}"
+        head += f", {_label(profile['start'], 0)} to {_label(profile['end'], n - 1)}{zone(profile['start'])}"
     if profile.get("step_seconds"):
         from .table import _step_label
 
-        head += f", every {_step_label(profile['step_seconds'])}"
+        head += f", every {_step_label(profile['step_seconds'])}" + ("" if profile["regular"] else " (irregular)")
         if profile.get("gaps"):
             head += f", {profile['gaps']} gaps ({profile['gap_points']} points missing)"
+    if profile.get("repeated_times"):
+        head += f", {profile['repeated_times']} repeated times"
     if profile.get("missing"):
-        head += f", {profile['missing']} empty values"
+        head += f", {profile['missing']} rows without a number" + (" or a date" if profile["start"] is not None else "")
     lines = [head + "."]
     lines.append(
         f"Level: mean {fmt(profile['mean'])}, median {fmt(profile['median'])}, std {fmt(profile['std'])}; "
@@ -215,7 +264,8 @@ def render_series(profile: dict[str, Any], budget: int = 400) -> str:
         lines.append(f"Trend: {trend['direction']} (robust slope {rate}{change}).")
     if profile.get("season"):
         season = profile["season"]
-        lines.append(f"Seasonality: repeats {_period_text(season, profile.get('step_seconds'))}, "
+        step = profile.get("step_seconds") if profile.get("regular") and not profile["repeated_times"] else None
+        lines.append(f"Seasonality: repeats {_period_text(season, step)}, "
                      f"autocorrelation {season['strength']:.2f}.")
     if profile.get("shifts"):
         text = "; ".join(f"at {s['at']} {fmt(s['before'])} -> {fmt(s['after'])}" for s in profile["shifts"])
@@ -239,12 +289,12 @@ def render_series(profile: dict[str, Any], budget: int = 400) -> str:
         out.append(line)
         used += len(line) + 1
     if shape and used < limit:
-        points = [f"{label} {fmt(value)}" for label, value in shape]
-        label = "Shape of the rolling median" if profile.get("shape_smoothed") else "Shape"
-        line = f"{label} ({len(points)} key points): " + ", ".join(points) + "."
+        points = [f"{at} {fmt(value)}" for at, value in shape]
+        title = "Shape of the rolling median" if profile.get("shape_smoothed") else "Shape"
+        line = f"{title} ({len(points)} key points): " + ", ".join(points) + "."
         while len(points) > 4 and used + len(line) + 1 > limit:
             points = points[::2] if len(points) > 6 else points[:-1]
-            line = f"{label} ({len(points)} key points): " + ", ".join(points) + "."
+            line = f"{title} ({len(points)} key points): " + ", ".join(points) + "."
         if used + len(line) + 1 <= limit:
             out.append(line)
     return "\n".join(out)
@@ -256,22 +306,20 @@ def digest_series(values: Sequence[Any], times: Sequence[Any] | None = None, *, 
     return render_series(profile_series(values, times, name=name), budget)
 
 
+def numeric_columns(columns: Columns, time_column: str | None = None) -> list[str]:
+    return [name for name, values in columns.items() if name != time_column and numbers(values)[1] >= 0.95]
+
+
 def digest_table_series(data: Any, time_column: str, value_columns: Sequence[str] | None = None,
                         budget: int = 800) -> str:
     """Describe several numeric columns of a table as time series over ``time_column``."""
     columns = load_table(data)
-    if time_column not in columns:
-        raise KeyError(f"no column {time_column!r}")
+    for name in (time_column, *(value_columns or ())):
+        if name not in columns:
+            raise KeyError(f"no column {name!r}")
     times = columns[time_column]
-    names = list(value_columns) if value_columns else [
-        name for name, values in columns.items()
-        if name != time_column and numbers(values)[1] >= 0.95 and any(not is_missing(v) for v in values)
-    ]
+    names = list(value_columns) if value_columns else numeric_columns(columns, time_column)
     if not names:
         return "No numeric columns to describe."
     share = max(150, budget // len(names))
     return "\n\n".join(digest_series(columns[name], times, name=name, budget=share) for name in names)
-
-
-def utc(timestamp_value: float) -> datetime:
-    return datetime.fromtimestamp(timestamp_value, tz=timezone.utc)

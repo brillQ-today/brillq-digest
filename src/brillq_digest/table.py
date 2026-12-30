@@ -8,8 +8,21 @@ from collections import Counter
 from datetime import datetime
 from typing import Any
 
-from .load import Columns, booleans, datetimes, is_missing, load_table, numbers, timestamp
-from .stats import fmt, mad, mean, pearson, quantile, std
+from .load import (
+    TRUE,
+    Columns,
+    booleans,
+    datetimes,
+    is_missing,
+    label,
+    load_table,
+    numbers,
+    read_numbers,
+    spacing,
+    timestamp,
+    zone,
+)
+from .stats import correlation, explained, fmt, mad, mean, pearson, quantile, standardized, std
 
 CATEGORY_LIMIT = 50
 
@@ -19,7 +32,10 @@ def _step_label(seconds: float) -> str:
     for size, name in units:
         if seconds >= size * 0.95:
             count = seconds / size
-            return name if abs(count - 1) < 0.06 else f"{count:.3g} {name}s"
+            nearest = round(count)
+            if nearest and abs(count - nearest) < (0.06 if size >= 2592000 else 0.01) * nearest:
+                return name if nearest == 1 else f"{nearest} {name}s"
+            return f"{count:.3g} {name}s"
     return f"{seconds:.3g} seconds"
 
 
@@ -58,39 +74,37 @@ def profile_column(name: str, raw: list[Any]) -> dict[str, Any]:
         return info
     distinct = len({str(v) for v in present})
     info["distinct"] = distinct
-    nums, share = numbers(raw)
+    nums, share = read_numbers(raw)
     if share >= 0.95 and not booleans(present):
-        values = [v for v in nums if v is not None]
+        read = [v for v in nums if v is not None]
+        values = [v for v in read if not math.isinf(v)]
+        info["infinite"] = len(read) - len(values)
+        info["bad"] = len(present) - len(read)
+        if not values:
+            info["kind"] = "infinite"
+            return info
         info["kind"] = "numeric"
         info.update(_numeric_summary(values))
         if distinct <= 6:
-            counts = Counter(values)
-            info["values"] = [(value, count / len(values)) for value, count in sorted(counts.items())]
-        info["bad"] = len(present) - len(values)
-        if info["integer"] and distinct == len(present) and len(present) > 20:
-            ordered = [v for v in nums if v is not None]
-            if all(b > a for a, b in itertools.pairwise(ordered)):
-                info["kind"] = "id"
+            info["values"] = [(value, count / len(values)) for value, count in sorted(Counter(values).items())]
+        if (info["integer"] and distinct == len(present) and len(present) > 20
+                and all(b > a for a, b in itertools.pairwise(values))):
+            info["kind"] = "id"
         return info
     dates, share = datetimes(raw)
     if share >= 0.95:
-        stamps = sorted(timestamp(d) for d in dates if d is not None)
+        moments = sorted((d for d in dates if d is not None), key=timestamp)
         info["kind"] = "datetime"
-        first = min(d for d in dates if d is not None)
-        last = max(d for d in dates if d is not None)
-        info["min"], info["max"] = first, last
-        if len(stamps) > 2:
-            steps = Counter(round(b - a, 3) for a, b in itertools.pairwise(stamps) if b > a)
-            if steps:
-                step, count = steps.most_common(1)[0]
-                info["step_seconds"] = step
-                info["regular"] = count >= 0.8 * (len(stamps) - 1)
-                info["gaps"] = sum(1 for a, b in itertools.pairwise(stamps) if b - a > 1.5 * step)
+        info["min"], info["max"] = moments[0], moments[-1]
+        info["bad"] = len(present) - len(moments)
+        steps = spacing(moments) if len(moments) > 2 else None
+        if steps:
+            info["step_seconds"], info["regular"], info["gaps"] = steps.step, steps.regular, steps.gaps
         return info
     if booleans(present):
-        counts = Counter(str(v).strip().lower() in ("true", "yes", "y", "t", "tak", "1") for v in present)
+        yes = sum(1 for v in present if str(v).strip().lower() in TRUE)
         info["kind"] = "boolean"
-        info["true_share"] = counts[True] / len(present)
+        info["true_share"] = yes / len(present)
         return info
     texts = [str(v) for v in present]
     counts = Counter(texts)
@@ -116,12 +130,18 @@ def profile_table(data: Any, *, max_correlations: int = 5, max_groups: int = 3) 
     numeric = {i["name"]: numbers(columns[i["name"]])[0] for i in infos if i["kind"] == "numeric"}
     correlations = []
     names = list(numeric)[:30]
+    ready = {name: standardized([v for v in numeric[name] if v is not None])
+             for name in names if len(numeric[name]) >= 10 and None not in numeric[name]}
     for a_index, a in enumerate(names):
         for b in names[a_index + 1 :]:
-            pairs = [(x, y) for x, y in zip(numeric[a], numeric[b]) if x is not None and y is not None]
-            if len(pairs) < 10:
-                continue
-            r = pearson([p[0] for p in pairs], [p[1] for p in pairs])
+            if a in ready and b in ready and len(numeric[a]) == len(numeric[b]):
+                za, zb = ready[a], ready[b]
+                r = math.nan if za is None or zb is None else correlation(za, zb)
+            else:
+                pairs = [(x, y) for x, y in zip(numeric[a], numeric[b]) if x is not None and y is not None]
+                if len(pairs) < 10:
+                    continue
+                r = pearson([p[0] for p in pairs], [p[1] for p in pairs])
             if not math.isnan(r) and abs(r) >= 0.5:
                 correlations.append((a, b, r))
     correlations.sort(key=lambda item: -abs(item[2]))
@@ -130,21 +150,15 @@ def profile_table(data: Any, *, max_correlations: int = 5, max_groups: int = 3) 
     for cat in categorical:
         for num, values in numeric.items():
             buckets: dict[str, list[float]] = {}
-            for label, value in zip(columns[cat], values):
-                if value is None or is_missing(label):
+            for group, value in zip(columns[cat], values):
+                if value is None or is_missing(group):
                     continue
-                buckets.setdefault(str(label), []).append(value)
-            all_values = [v for b in buckets.values() for v in b]
-            if len(buckets) < 2 or len(all_values) < 10:
+                buckets.setdefault(str(group), []).append(value)
+            if len(buckets) < 2 or sum(map(len, buckets.values())) < 10:
                 continue
-            grand = mean(all_values)
-            total = math.fsum((v - grand) ** 2 for v in all_values)
-            if total == 0:
-                continue
-            between = math.fsum(len(b) * (mean(b) - grand) ** 2 for b in buckets.values())
-            eta2 = between / total
-            if eta2 >= 0.1:
-                means = sorted(((label, mean(b), len(b)) for label, b in buckets.items()), key=lambda x: -x[1])
+            eta2, beyond_chance = explained(list(buckets.values()))
+            if beyond_chance >= 0.1:
+                means = sorted(((group, mean(b), len(b)) for group, b in buckets.items()), key=lambda x: -x[1])
                 groups.append({"by": cat, "value": num, "eta2": eta2, "means": means})
     groups.sort(key=lambda g: -g["eta2"])
     signature = Counter(tuple(str(columns[name][i]) if i < len(columns[name]) else "" for name in columns)
@@ -177,33 +191,45 @@ def _examples(columns: Columns, infos: list[dict[str, Any]], rows: int) -> list[
         picks.append(("last row", rows - 1))
     seen = set()
     out = []
-    for label, index in picks:
+    for which, index in picks:
         if index in seen:
             continue
         seen.add(index)
-        out.append((label, {name: columns[name][index] if index < len(columns[name]) else None for name in columns}))
+        out.append((which, {name: columns[name][index] if index < len(columns[name]) else None for name in columns}))
     return out
 
 
 def _value(value: Any) -> str:
     if isinstance(value, datetime):
-        return value.isoformat(sep=" ", timespec="minutes") if (value.hour or value.minute) else value.date().isoformat()
+        return label(value)
     if isinstance(value, float):
         return fmt(value)
-    return str(value)
+    return _short(value)
+
+
+def _short(value: Any, limit: int = 60) -> str:
+    """One line of text, cut when it is long."""
+    text = " ".join(str(value).split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def _percent(share: float) -> str:
+    """A whole percentage that says 0% only for none and 100% only for all."""
+    text = f"{share:.0%}"
+    return ">99%" if text == "100%" and share < 1 else "<1%" if text == "0%" and share > 0 else text
 
 
 def column_line(info: dict[str, Any]) -> str:
-    name, kind = info["name"], info["kind"]
+    name, kind = _short(info["name"]), info["kind"]
     missing = ""
     if info.get("missing"):
         share = info["missing"] / info["rows"]
-        missing = f", {info['missing']} missing ({share:.2%})" if share < 0.01 else f", {share:.1%} missing"
+        missing = f", {info['missing']} missing ({share:.2%})" if share < 0.01 else f", {min(share, 0.999):.1%} missing"
     if kind == "numeric":
         parts = [f"min {fmt(info['min'])}", f"p25 {fmt(info['p25'])}", f"median {fmt(info['median'])}",
                  f"mean {fmt(info['mean'])}", f"p75 {fmt(info['p75'])}", f"max {fmt(info['max'])}"]
         if info.get("values"):
-            listed = ", ".join(f"{fmt(v)} ({share:.0%})" for v, share in info["values"])
+            listed = ", ".join(f"{fmt(v)} ({_percent(share)})" for v, share in info["values"])
             parts = [f"only {len(info['values'])} values: {listed}", f"mean {fmt(info['mean'])}"]
         extra = []
         if info["outliers_high"]:
@@ -213,17 +239,21 @@ def column_line(info: dict[str, Any]) -> str:
         if info["negatives"]:
             extra.append(f"{info['negatives']} negative")
         if info["zeros"] > 0.05 * info["count"]:
-            extra.append(f"{info['zeros'] / info['count']:.0%} zeros")
+            extra.append(f"{_percent(info['zeros'] / info['count'])} zeros")
         if info["skew"] != "symmetric":
             extra.append(info["skew"])
-        label = "integer" if info["integer"] else "numeric"
-        return f"- {name} ({label}{missing}): {', '.join(parts)}" + (f"; {', '.join(extra)}" if extra else "")
+        if info["infinite"]:
+            extra.append(f"{info['infinite']} infinite")
+        if info["bad"]:
+            extra.append("1 not a number" if info["bad"] == 1 else f"{info['bad']} not numbers")
+        unit = "integer" if info["integer"] else "numeric"
+        return f"- {name} ({unit}{missing}): {', '.join(parts)}" + (f"; {', '.join(extra)}" if extra else "")
     if kind == "categorical":
-        top = ", ".join(f"{value} {share:.0%}" for value, share in info["top"][:5])
+        top = ", ".join(f"{_short(value)} {_percent(share)}" for value, share in info["top"][:5])
         more = f", +{info['distinct'] - 5} more" if info["distinct"] > 5 else ""
         return f"- {name} (category, {info['distinct']} values{missing}): {top}{more}"
     if kind == "datetime":
-        span = f"{_value(info['min'])} to {_value(info['max'])}"
+        span = f"{label(info['min'])} to {label(info['max'])}{zone(info['min'])}"
         step = ""
         present = info["rows"] - info["missing"]
         if info["distinct"] < present / 2:
@@ -232,13 +262,17 @@ def column_line(info: dict[str, Any]) -> str:
             step = f", every {_step_label(info['step_seconds'])}" + ("" if info.get("regular") else " (irregular)")
             if info.get("gaps"):
                 step += f", {info['gaps']} gaps"
+        if info["bad"]:
+            step += "; 1 not a date" if info["bad"] == 1 else f"; {info['bad']} not dates"
         return f"- {name} (date/time{missing}): {span}{step}"
     if kind == "boolean":
-        return f"- {name} (yes/no{missing}): {info['true_share']:.0%} yes"
+        return f"- {name} (yes/no{missing}): {_percent(info['true_share'])} yes"
+    if kind == "infinite":
+        return f"- {name} (numeric{missing}): all {info['infinite']} values infinite"
     if kind == "id":
         return f"- {name} (identifier, {info['distinct']} unique{missing})"
     if kind == "text":
-        examples = "; ".join(f'"{e}"' for e in info["examples"][:2])
+        examples = "; ".join(f'"{_short(e)}"' for e in info["examples"][:2])
         return f"- {name} (text, {info['distinct']} distinct{missing}, median length {fmt(info['length_median'])}): e.g. {examples}"
     return f"- {name} (empty)"
 
@@ -257,7 +291,7 @@ def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table"
     for info in profile["columns"]:
         line = column_line(info)
         if used + len(line) + 1 > limit * 0.75:
-            skipped.append(info["name"])
+            skipped.append(_short(info["name"]))
             continue
         lines.append(line)
         used += len(line) + 1
@@ -268,10 +302,11 @@ def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table"
     extra: list[str] = []
     for a, b, r in profile["correlations"]:
         strength = "strong" if abs(r) >= 0.8 else "moderate"
-        extra.append(f"- {a} and {b}: r = {r:.2f} ({strength} {'positive' if r > 0 else 'negative'})")
+        extra.append(f"- {_short(a)} and {_short(b)}: r = {r:.2f} ({strength} {'positive' if r > 0 else 'negative'})")
     for group in profile["groups"]:
-        means = ", ".join(f"{label} {fmt(m)}" for label, m, _ in group["means"][:6])
-        extra.append(f"- {group['value']} by {group['by']}: {means} ({group['by']} explains {group['eta2']:.0%} of the variance)")
+        means = ", ".join(f"{_short(member)} {fmt(m)}" for member, m, _ in group["means"][:6])
+        value, by = _short(group["value"]), _short(group["by"])
+        extra.append(f"- {value} by {by}: {means} ({by} explains {_percent(group['eta2'])} of the variance)")
     if extra:
         candidate = ["Relationships:", *extra]
         for line in candidate:
@@ -279,8 +314,8 @@ def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table"
                 break
             lines.append(line)
             used += len(line) + 1
-    for label, row in profile["examples"]:
-        line = f"Example ({label}): " + ", ".join(f"{k}={_value(v)}" for k, v in row.items())
+    for which, row in profile["examples"]:
+        line = f"Example ({_short(which)}): " + ", ".join(f"{_short(k)}={_value(v)}" for k, v in row.items())
         if len(line) > 300:
             line = line[:297] + "..."
         if used + len(line) + 1 > limit:

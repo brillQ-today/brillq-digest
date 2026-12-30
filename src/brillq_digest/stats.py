@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from operator import mul
 
 
 def quantile(sorted_values: Sequence[float], q: float) -> float:
@@ -20,15 +21,30 @@ def quantile(sorted_values: Sequence[float], q: float) -> float:
 
 
 def mean(values: Sequence[float]) -> float:
-    return math.fsum(values) / len(values) if values else math.nan
+    if not values:
+        return math.nan
+    try:
+        result = math.fsum(values) / len(values)
+    except OverflowError:
+        result = math.fsum(v / len(values) for v in values)
+    return min(max(result, min(values)), max(values))  # rounding must not move the mean of equal values
+
+
+def _deviations(values: Sequence[float]) -> tuple[list[float], float]:
+    """Distances from the mean divided by the largest magnitude, and that magnitude. Squares of the
+    distances then neither overflow nor vanish."""
+    largest = max(map(abs, values), default=0.0) or 1.0
+    scaled = [v / largest for v in values]
+    middle = mean(scaled)
+    return [v - middle for v in scaled], largest
 
 
 def std(values: Sequence[float]) -> float:
     n = len(values)
     if n < 2:
         return 0.0
-    m = mean(values)
-    return math.sqrt(math.fsum((v - m) ** 2 for v in values) / (n - 1))
+    apart, largest = _deviations(values)
+    return largest * math.sqrt(math.fsum(d * d for d in apart) / (n - 1))
 
 
 def mad(sorted_values: Sequence[float]) -> float:
@@ -36,17 +52,41 @@ def mad(sorted_values: Sequence[float]) -> float:
     return quantile(sorted(abs(v - median) for v in sorted_values), 0.5)
 
 
+def standardized(values: Sequence[float]) -> list[float] | None:
+    """Deviations from the mean scaled to a sum of squares of 1; None when all values are equal."""
+    apart, _ = _deviations(values)
+    norm = math.sqrt(math.fsum(d * d for d in apart))
+    return [d / norm for d in apart] if norm else None
+
+
+def correlation(x: Sequence[float], y: Sequence[float]) -> float:
+    """Pearson correlation of two columns that are already standardized."""
+    return min(1.0, max(-1.0, math.fsum(map(mul, x, y))))
+
+
 def pearson(x: Sequence[float], y: Sequence[float]) -> float:
-    n = len(x)
-    if n < 3:
+    if len(x) < 3:
         return math.nan
-    mx, my = mean(x), mean(y)
-    sxy = math.fsum((a - mx) * (b - my) for a, b in zip(x, y))
-    sxx = math.fsum((a - mx) ** 2 for a in x)
-    syy = math.fsum((b - my) ** 2 for b in y)
-    if sxx == 0 or syy == 0:
-        return math.nan
-    return sxy / math.sqrt(sxx * syy)
+    a, b = standardized(x), standardized(y)
+    return math.nan if a is None or b is None else correlation(a, b)
+
+
+def explained(groups: Sequence[Sequence[float]]) -> tuple[float, float]:
+    """Share of the variance that lies between groups (eta squared), and the same share after
+    allowing for the number of groups (epsilon squared), which is about zero for chance."""
+    values = [v for group in groups for v in group]
+    n, k = len(values), len(groups)
+    apart, _ = _deviations(values)
+    total = math.fsum(d * d for d in apart)
+    if total == 0 or n <= k:
+        return 0.0, 0.0
+    between, start = 0.0, 0
+    for group in groups:
+        end = start + len(group)
+        between += len(group) * mean(apart[start:end]) ** 2 if group else 0.0
+        start = end
+    eta2 = min(1.0, between / total)
+    return eta2, 1 - (1 - eta2) * (n - 1) / (n - k)
 
 
 def ols_slope(x: Sequence[float], y: Sequence[float]) -> tuple[float, float]:
@@ -92,7 +132,8 @@ def best_period(values: Sequence[float], candidates: Sequence[int] | None = None
     n = len(values)
     if n < 8:
         return None
-    detrended = _detrend(values)
+    largest = max(map(abs, values)) or 1.0
+    detrended = _detrend([v / largest for v in values])
     lags = [lag for lag in (candidates or range(2, n // 3 + 1)) if 2 <= lag < n // 2]
     if not lags:
         return None
@@ -210,7 +251,9 @@ def fmt(value: float | int | None, digits: int = 4) -> str:
         return "inf" if value > 0 else "-inf"
     if value == 0:
         return "0"
-    magnitude = abs(value)
+    magnitude = abs(float(f"{value:.{digits}g}"))
+    if magnitude >= 1e15:
+        return f"{value:.{digits}g}"
     for threshold, unit, suffix in ((1e12, 1e12, "T"), (1e9, 1e9, "B"), (1e6, 1e6, "M"), (1e4, 1e3, "k")):
         if magnitude >= threshold:
             return f"{value / unit:.{digits}g}{suffix}"

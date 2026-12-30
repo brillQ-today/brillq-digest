@@ -204,6 +204,17 @@ def test_csv_dialects(text, names, rows):
     assert list(columns) == names and {len(v) for v in columns.values()} == {rows}
 
 
+@pytest.mark.parametrize("text,names,rows", [
+    ("# exported by a telescope\n#\n# units: m, s\n\nstar,mass,year\nA,1.5,2020\nB,2.5,2021\n", ["star", "mass", "year"], 2),
+    ("# made on Mon, 5 May\nstar,mass\nA,1.5\n", ["star", "mass"], 1),  # as many commas as the header
+    ("#,Name,Speed\n1,Bulbasaur,45\n2,Ivysaur,60\n", ["#", "Name", "Speed"], 2), ("#name,city\nAnna,Oslo\n", ["#name", "city"], 1),
+    ("##version 4\n#CHROM\tPOS\tID\nchr1\t12\tx\n", ["#CHROM", "POS", "ID"], 1), ("# x,y\n1,2\n3,4\n", ["# x", "y"], 2),
+    ("#\n1\n2\n", ["#"], 2), ("# only a comment\n", ["# only a comment"], 0), ("#a;b\n1,5;2,5\n", ["#a", "b"], 1)])
+def test_comments_above_the_header(text, names, rows):
+    columns = load_table(text)
+    assert list(columns) == names and {len(v) for v in columns.values()} == {rows}
+
+
 def test_csv_values_survive():
     assert load_table('a, b\n1, "x, ""y"""\n') == {"a": ["1"], "b": ['x, "y"']}
     assert load_table([["a", "a"], [1, 2]]) == {"a": [1], "a_2": [2]}
@@ -211,6 +222,8 @@ def test_csv_values_survive():
     assert load_table(f"a,b\n1,{long}\n")["b"] == [long]
     with pytest.raises(ValueError, match="line 3"):
         load_table('a,b\n1,x\n2,"y\n3,z\n4,w\n')
+    with pytest.raises(ValueError, match="line 5"):
+        load_table('# one\n# two\na,b\n1,x\n2,"y\n3,z\n')
 
 
 def test_paths_and_encodings(tmp_path, monkeypatch, capsys):

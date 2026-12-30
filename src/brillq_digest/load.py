@@ -77,6 +77,22 @@ def decode(data: bytes) -> str:
     return data.decode("utf-8-sig")
 
 
+def _from_header(text: str, delimiter: str | None) -> str:
+    """The text without the comments above its header, which are lines that start with #. The last of them is the
+    header itself when it has as many fields as the line below."""
+    start = above = 0
+    while text.startswith(("#", "\n"), start):
+        above, start = start if text[start] == "#" else above, text.find("\n", start) + 1 or len(text)
+    comment, below = text[above:start].partition("\n")[0], text[start:].partition("\n")[0]
+    marks = [mark for mark in delimiter or ",;\t|" if mark in below]
+    if not comment or not marks:
+        return text
+    if any(comment.count(mark) == below.count(mark) for mark in marks) and (
+            comment[1:2] != " " or any(_number(field, "plain") is not None for field in re.split(r"[,;\t|]", below))):
+        return text[above:]
+    return text[start:]
+
+
 def _delimiter(text: str) -> str:
     """The delimiter that splits the header and splits the rows after it into as many fields. A header
     that none of them splits means one column, whose values may hold a comma."""
@@ -96,26 +112,27 @@ def _delimiter(text: str) -> str:
 
 def parse_csv(text: str, delimiter: str | None = None) -> Columns:
     """Columns of a CSV text; the delimiter is found when it is not given."""
-    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    whole = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    text = _from_header(whole, delimiter)
     limit = csv.field_size_limit(min(sys.maxsize, 2**31 - 1))  # long texts are data, not an error
     try:
         delimiter = delimiter or _delimiter(text)
         rows = [row for row in csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=True) if row]
         if rows and "\n" in rows[-1][-1]:
-            _check_quotes(text, delimiter, rows[-1][-1])
+            _check_quotes(text, delimiter, rows[-1][-1], whole.count("\n") - text.count("\n"))
     finally:
         csv.field_size_limit(limit)
     return _columns(rows[0], rows[1:]) if rows else {}
 
 
-def _check_quotes(text: str, delimiter: str, last: str) -> None:
+def _check_quotes(text: str, delimiter: str, last: str, above: int) -> None:
     """A quotation mark that is never closed would swallow the rest of the file."""
     try:
         for _ in csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=True, strict=True):
             pass
     except csv.Error as error:
         if "unexpected end of data" in str(error):
-            line = text.count("\n") - last.count("\n") + 1
+            line = above + text.count("\n") - last.count("\n") + 1
             raise ValueError(f"the quotation mark opened in line {line} is never closed") from None
 
 

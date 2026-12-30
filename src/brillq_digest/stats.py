@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from bisect import bisect_left, bisect_right, insort
+from bisect import bisect_left, insort
 from collections import Counter
 from collections.abc import Sequence
 from functools import cache
@@ -153,7 +153,7 @@ def _middle_slope(points: Sequence[tuple[float, float]]) -> float:
     @cache
     def smaller(s: float) -> int:
         """How many slopes are less than s: pairs of which the later point comes first."""
-        size = 2 * math.isqrt(n)
+        size = 8 * math.isqrt(n)
         blocks: list[list[int]] = [[] for _ in range(n // size + 1)]
         filled = [0] * len(blocks)
         count = 0
@@ -165,14 +165,11 @@ def _middle_slope(points: Sequence[tuple[float, float]]) -> float:
             filled[i // size] += 1
         return count
 
-    def ranked(rank: int) -> float:
-        """The slope that has ``rank`` smaller ones."""
-        at = bisect_right(sample, rank, key=lambda s: smaller(s + 1e-9 * abs(s) + grain))
-        top = sample[at] - 1e-9 * abs(sample[at]) - grain
-        if smaller(top) <= rank:  # many pairs can share a slope, above all zero
-            return sample[at]
+    @cache
+    def listed(at: int) -> tuple[int, list[float]]:
+        """The slopes between two neighbours in the sample, and how many are smaller than all of them."""
         floor = sample[at - 1] + 1e-9 * abs(sample[at - 1]) + grain
-        by_top = order(top)
+        by_top = order(sample[at] - 1e-9 * abs(sample[at]) - grain)
         places = {point: place for place, point in enumerate(by_top)}
         passed: list[int] = []
         between = []
@@ -180,7 +177,26 @@ def _middle_slope(points: Sequence[tuple[float, float]]) -> float:
             place = bisect_left(passed, places[i])
             between += [(ys[i] - ys[j]) / (xs[i] - xs[j]) for j in map(by_top.__getitem__, passed[place:]) if xs[i] != xs[j]]
             passed.insert(place, places[i])
-        return sorted(between)[min(rank - smaller(floor), len(between) - 1)]
+        return smaller(floor), sorted(between)
+
+    def ranked(rank: int) -> float:
+        """The slope that has ``rank`` smaller ones."""
+        low, at, under, over = 0, len(sample) - 1, 0, pairs
+        for turn in range(len(sample)):
+            if at - low < 2:
+                break
+            # the share of smaller slopes tells about where to look; halving is the way out when that leads nowhere
+            guess = low + (at - low) * (rank - under) // (over - under) if turn < 12 else (low + at) // 2
+            guess = min(max(guess, low + 1), at - 1)
+            found = smaller(sample[guess] + 1e-9 * abs(sample[guess]) + grain)
+            if found > rank:
+                at, over = guess, found
+            else:
+                low, under = guess, found
+        if smaller(sample[at] - 1e-9 * abs(sample[at]) - grain) <= rank:  # many pairs can share a slope, above all zero
+            return sample[at]
+        fewer, between = listed(at)
+        return between[min(rank - fewer, len(between) - 1)]
 
     return (ranked((pairs - 1) // 2) + ranked(pairs // 2)) / 2 + 0.0
 

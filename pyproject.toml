@@ -8,8 +8,8 @@ version = "0.1.0"
 description = "Turn large tables and time series into a compact, exact description a language model can reason about: types, statistics, trends, seasonality, change points, anomalies and key points within a token budget."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+license = "Apache-2.0 AND OFL-1.1"
+license-files = ["LICENSE", "src/brillq_digest/assets/OFL.txt"]
 authors = [{ name = "brillQ sp. z o.o.", email = "hello@brillq.today" }]
 keywords = ["data summary", "time series", "tables", "llm", "context", "profiling", "anomaly detection", "token budget"]
 classifiers = [
@@ -41,7 +41,7 @@ brillq-digest = "brillq_digest.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-brillq_digest = ["py.typed"]
+brillq_digest = ["py.typed", "assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

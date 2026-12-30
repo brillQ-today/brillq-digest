@@ -7,8 +7,20 @@ import math
 import random
 
 from . import __version__
-from ._console import bar, heading, paint, quote, say, table, title, try_it, verdict, welcome
-from .series import digest_series
+from ._console import (
+    bar,
+    heading,
+    paint,
+    quote,
+    save_report,
+    say,
+    table,
+    title,
+    try_it,
+    verdict,
+    welcome,
+)
+from .series import digest_series, profile_series
 from .table import digest_table
 
 NAME = "brillQ Digest"
@@ -57,7 +69,7 @@ def intro() -> int:
     return welcome(NAME, __version__, TAGLINE, COMMANDS)
 
 
-def run() -> int:
+def run(report: str | None = None) -> int:
     title(NAME, TAGLINE, "demo")
     say("Pasting data into a prompt fails twice: it does not fit, and what fits is read badly.")
     say("Models skip rows, average in their head and miss the one outlier.")
@@ -82,6 +94,12 @@ def run() -> int:
     ratio = _tokens(raw) / _tokens(digest)
     verdict(f"{ratio:.0f} times smaller, and the spike, the step up and the daily rhythm are stated, not left to luck.")
     say(paint("Both data sets are made up and generated on the spot; every number above was computed from them.", "dim"))
+    if report:
+        from . import visual
+
+        profile = profile_series(values, times, name="requests_per_hour")
+        save_report(report, visual.draw_series(profile, values, times, series),
+                    visual.report_series([(profile, values, times, series)]))
     try_it("brillq-digest table your-data.csv --budget 600",
            "brillq-digest series your-metrics.csv --time time --value value --budget 300")
     return 0

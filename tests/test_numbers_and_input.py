@@ -24,7 +24,7 @@ from brillq_digest import (
 )
 from brillq_digest.cli import main
 from brillq_digest.load import datetimes, numbers, to_datetime
-from brillq_digest.stats import fmt, mean, pearson, quantile, std, theil_sen
+from brillq_digest.stats import autocorrelation, fmt, mean, pearson, quantile, std, theil_sen
 
 
 def column(profile, name):
@@ -306,6 +306,46 @@ def test_level_shift_states_the_real_levels():
     [shift] = profile_series(noisy)["shifts"]
     assert shift["before"] == pytest.approx(100, abs=1) and shift["after"] == pytest.approx(300, abs=1)
     assert shift["at"] == "#140"
+
+
+def test_level_shift_in_the_middle_of_a_daily_rhythm():
+    """Half of the cycles lie below the step and half above it, and the step comes in the middle of a day."""
+    rng = random.Random(21)
+    values = [500 + 50 * math.sin(2 * math.pi * i / 24) + rng.gauss(0, 5) + (60 if i >= 252 else 0) for i in range(24 * 21)]
+    [shift] = profile_series(values)["shifts"]
+    assert shift["at"] == "#252"
+    assert shift["before"] == pytest.approx(mean(values[228:252]), abs=1)
+    assert shift["after"] == pytest.approx(mean(values[252:276]), abs=1)
+
+
+def test_a_rhythm_is_found_under_spikes_and_with_gaps():
+    rng = random.Random(12)
+    times = days(2160, timedelta(hours=1))
+    values = [100 + 20 * math.sin(2 * math.pi * i / 24) + rng.gauss(0, 3) for i in range(2160)]
+    for k in range(9):
+        values[100 + 240 * k] = 2000.0 + k
+    kept = [i for i in range(2160) if not 700 <= i < 760]
+    profile = profile_series([values[i] for i in kept], [times[i] for i in kept])
+    assert profile["season"]["name"] == "day" and profile["season"]["strength"] > 0.7
+    assert profile["anomaly_count"] == 9 and profile["shifts"] == []
+
+
+def test_neighbours_that_are_alike_are_no_rhythm():
+    """A slowly drifting level with noise: the points one hour ago are much like those now, but nothing comes back."""
+    times = days(1500, timedelta(minutes=5))
+    for seed in (6, 7, 10, 12):
+        rng = random.Random(seed)
+        level, values = 0.0, []
+        for _ in range(1500):
+            level = 0.99 * level + rng.gauss(0, 1)
+            values.append(level + rng.gauss(0, 3))
+        assert "season" not in profile_series(values, times)
+
+
+def test_a_rhythm_at_an_unusual_time_step_is_told_in_hours():
+    values = [math.sin(2 * math.pi * i / 16) for i in range(240)]
+    assert "repeats every 16 points (24 hours)" in digest_series(values, days(240, timedelta(minutes=90)))
+    assert math.isnan(autocorrelation([2.0] * 9, 3))  # equal values: nothing to compare
 
 
 def test_long_series_find_spike_shift_and_season():

@@ -20,7 +20,17 @@ from .load import (
     timestamp,
     zone,
 )
-from .stats import best_period, fmt, level_shifts, mad, mean, quantile, rdp, std, theil_sen
+from .stats import (
+    best_period,
+    fmt,
+    level_shifts,
+    mad,
+    mean,
+    quantile,
+    rdp,
+    std,
+    theil_sen,
+)
 from .tokens import count_tokens, name_some
 
 LEAST = 200  # tokens in which one of several series is told
@@ -77,6 +87,20 @@ def _sharpen(values: Sequence[float], index: int, reach: int, span: int) -> int:
         return (sums[left] / left - (sums[n] - sums[left]) / (n - left)) ** 2 * left * (n - left)
 
     return max(range(max(start + 1, index - reach), min(end - 1, index + reach) + 1), key=between)
+
+
+def _without_season(values: Sequence[float], positions: Sequence[int], period: int) -> list[float]:
+    """The values without what is usual at their place in the cycle: the median over all cycles of the distance
+    from the mean of one whole cycle around the point, which neither a trend nor a change of level distorts."""
+    sums = [0.0, *accumulate(values)]
+    phases: dict[int, list[float]] = {}
+    for position, value in zip(positions, values):
+        start = max(positions[0], min(position - period // 2, positions[-1] + 1 - period))
+        a, b = bisect_left(positions, start), bisect_left(positions, start + period)
+        phases.setdefault(position % period, []).append(value - (sums[b] - sums[a]) / (b - a))
+    usual = {phase: quantile(sorted(apart), 0.5) for phase, apart in phases.items()}
+    middle = mean(list(usual.values()))
+    return [value - usual[position % period] + middle for position, value in zip(positions, values)]
 
 
 def _anomalies(values: Sequence[float], baseline: Sequence[float], near: int) -> list[tuple[int, float, int]]:
@@ -188,12 +212,7 @@ def profile_series(
         adjusted = list(ys)
         positions = steps.positions if steps and step else list(range(n))
         if period:
-            phases: dict[int, list[float]] = {}
-            for pos, y in zip(positions, ys):
-                phases.setdefault(pos % period, []).append(y)
-            profile_by_phase = {k: quantile(sorted(v), 0.5) for k, v in phases.items()}
-            level = quantile(ordered, 0.5)
-            adjusted = [y - profile_by_phase[pos % period] + level for pos, y in zip(positions, ys)]
+            adjusted = _without_season(ys, positions, period)
         adj_sorted = sorted(adjusted)
         center0 = quantile(adj_sorted, 0.5)
         scale0 = 1.4826 * mad(adj_sorted) or std(adjusted) or 1.0

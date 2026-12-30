@@ -62,6 +62,15 @@ def mad(sorted_values: Sequence[float]) -> float:
     return quantile(sorted(abs(v - median) for v in sorted_values), 0.5)
 
 
+def usual_distance(distances: Sequence[float]) -> float:
+    """A robust standard deviation from distances to a middle: what nine of ten stay within is usual, even when
+    most of them are close to zero. When 95% are zero, it follows from the mean distance."""
+    far = sorted(map(abs, distances))
+    last = len(far) - 1
+    return (max(1.4826 * quantile(far, 0.5), far[int(0.9 * last)] / 1.645)
+            or far[int(0.95 * last)] / 1.96 or 1.2533 * mean(far))
+
+
 def standardized(values: Sequence[float]) -> list[float] | None:
     """Deviations from the mean scaled to a sum of squares of 1; None when all values are equal."""
     apart, _ = _deviations(values)
@@ -189,12 +198,18 @@ def autocorrelation(values: Sequence[float], lag: int) -> float:
 
 def best_period(values: Sequence[float], candidates: Sequence[int] | None = None,
                 minimum: float = 0.3) -> tuple[int, float] | None:
-    """The lag with the highest autocorrelation that is also a local peak."""
+    """The lag with the highest autocorrelation, when that is a local peak which rises again after a dip:
+    neighbours alike at short lags are not a rhythm. Extreme values are pulled in, so that spikes do not hide one."""
     n = len(values)
     if n < 8:
         return None
     largest = max(map(abs, values)) or 1.0
     detrended = _detrend([v / largest for v in values])
+    if max(map(abs, detrended)) < 1e-9:
+        return None  # a straight line: what is left is rounding
+    middle = quantile(sorted(detrended), 0.5)
+    reach = 4 * usual_distance([v - middle for v in detrended])
+    detrended = [min(max(v, middle - reach), middle + reach) for v in detrended]
     lags = [lag for lag in (candidates or range(2, n // 3 + 1)) if 2 <= lag < n // 2]
     if not lags:
         return None
@@ -206,7 +221,8 @@ def best_period(values: Sequence[float], candidates: Sequence[int] | None = None
         before = autocorrelation(detrended, lag - 1)
         after = autocorrelation(detrended, lag + 1)
         peak = (math.isnan(before) or score >= before) and (math.isnan(after) or score >= after)
-        if peak and (best is None or score > best[1] + 0.02):
+        dip = min(autocorrelation(detrended, max(1, lag * k // 12)) for k in (3, 4, 6, 8, 9))
+        if peak and score >= dip + 0.05 and (best is None or score > best[1] + 0.02):
             best = (lag, score)
     return best
 

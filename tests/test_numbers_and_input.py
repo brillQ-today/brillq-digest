@@ -215,6 +215,40 @@ def test_comments_above_the_header(text, names, rows):
     assert list(columns) == names and {len(v) for v in columns.values()} == {rows}
 
 
+@pytest.mark.parametrize("text,columns", [
+    ('[{"a": 1, "b": "x"}, {"a": 2, "c": null}]', {"a": [1, 2], "b": ["x", None], "c": [None, None]}),
+    ('\ufeff{"a": 1}\n{"a": 2.5}\n\n', {"a": [1, 2.5]}), ('{"a": 1}', {"a": [1]}), ('{"a": [1, 2], "b": ["x", "y"]}', {"a": [1, 2], "b": ["x", "y"]}),
+    ('{"items": [{"id": 1, "user": {"name": "Ola", "tags": ["x"], "more": {}}}], "next": null, "errors": []}',
+     {"id": [1], "user.name": ["Ola"], "user.tags": ['["x"]'], "user.more": ["{}"]}),
+    ('[["day", "kWh"], ["2026-01-01", 5]]', {"day": ["2026-01-01"], "kWh": [5]}),
+    ("[[1700000000, 5.2], [1700000060]]", {"column_1": [1700000000, 1700000060], "column_2": [5.2, None]}),
+    ('[{"a": 1}, {"a": 2}][{"a": 3}]', {"a": [1, 2, 3]}), ("[1, 2, null]", {"value": [1, 2, None]}), ("[]", {}), ("[[]]", {}), ('{"id": 1, "tags": ["a", "b"]}', {"id": [1], "tags": ['["a", "b"]']}),
+    ("[id],[name]\n1,x\n", {"[id]": ["1"], "[name]": ["x"]}), ("{a}\n1\n", {"{a}": ["1"]})])
+def test_json_in_its_usual_shapes(text, columns, tmp_path):
+    path = tmp_path / "rows.json"
+    path.write_text(text, encoding="utf-8")
+    assert load_table(text) == load_table(path) == columns
+
+
+@pytest.mark.parametrize("text,says", [
+    ('{"a": 1, "b": [1, 2', "not valid JSON.*line 1 column 20"), ('[{"a": 1}] and more', "not valid JSON"), ('[{"a": 1}, 5]', "neither all objects nor all lists"),
+    ('{"orders": [{"a": 1}], "customers": [{"b": 2}]}', r"several tables \(orders, customers\)"), ('{"a":' * 100_000, "nested too deeply")])
+def test_json_that_is_no_table(text, says, tmp_path, capsys):
+    with pytest.raises(ValueError, match=says):
+        load_table(text)
+    path = tmp_path / "rows.json"
+    path.write_text(text, encoding="utf-8")
+    assert main(["table", str(path)]) == 2 and capsys.readouterr().out == ""
+    assert load_table([["a"], [1]]) == {"a": [1]}
+
+
+def test_a_series_in_json(tmp_path, capsys):
+    path = tmp_path / "load.jsonl"
+    path.write_text("".join(json.dumps({"at": f"2026-01-01T{hour:02}:00", "load": {"kW": hour}}) + "\n" for hour in range(24)), encoding="utf-8")
+    assert main(["series", str(path), "--time", "at"]) == 0
+    assert "Series load.kW: 24 points" in capsys.readouterr().out
+
+
 def test_csv_values_survive():
     assert load_table('a, b\n1, "x, ""y"""\n') == {"a": ["1"], "b": ['x, "y"']}
     assert load_table([["a", "a"], [1, 2]]) == {"a": [1], "a_2": [2]}

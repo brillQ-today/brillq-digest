@@ -1,4 +1,4 @@
-"""Loading tables from CSV, lists of rows, column dicts or data frames, and reading values."""
+"""Loading tables from CSV, JSON, lists of rows, column dicts or data frames, and reading values."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import codecs
 import csv
 import io
 import itertools
+import json
 import math
 import re
 import sys
@@ -26,23 +27,25 @@ _CLOCK = r"(\d{1,2}):(\d\d)(?::(\d\d)(?:[.,](\d+))?)?\s*([ap]\.?m\.?)?\s*(z|utc|
 _DATE = re.compile(rf"(\d{{1,4}})([-./])(\d{{1,2}})\2(\d{{1,4}})(?:(?:t|,?\s+){_CLOCK})?", re.I)
 _COMPACT = re.compile(r"(\d{4})(\d\d)(\d\d)(?:t(\d\d):?(\d\d)(?::?(\d\d)(?:[.,](\d+))?)?(z|[+-]\d\d(?::?\d\d)?)?)?", re.I)
 _MONTH = re.compile(r"((?:1[5-9]|2[0-2])\d\d)[-/](0[1-9]|1[0-2])")
+_VISIBLE = re.compile(r"\S")
 _WEEK = re.compile(r"(\d{4})-?W(\d\d)(?:-?(\d))?", re.I)
+_JSON = re.compile(r"\s*(?:\[\s*[\[{]|\{\s*[\"}])")  # no header of a CSV file begins like this
 _DAY_MONTH = re.compile(r"(\d{1,2})([-/])(\d{1,2})\2\d{4}\b")
 
 Columns = dict[str, list[Any]]
 
 
 def load_table(data: Any, *, delimiter: str | None = None) -> Columns:
-    """Columns from a CSV path or text, rows (list of dicts or lists), a column dict, or a data frame."""
+    """Columns from a CSV or JSON path or text, rows (list of dicts or lists), a column dict, or a data frame."""
     if hasattr(data, "to_dict") and hasattr(data, "columns"):
         frame = data.to_dict("list")
         return {str(k): list(v) for k, v in frame.items()}
     if isinstance(data, Mapping):
         return {str(k): list(v) for k, v in data.items()}
     if isinstance(data, Path) or (isinstance(data, str) and _is_path(data)):
-        return parse_csv(decode(Path(data).read_bytes()), delimiter)
+        return parse_text(decode(Path(data).read_bytes()), delimiter)
     if isinstance(data, str):
-        return parse_csv(data, delimiter)
+        return parse_text(data, delimiter)
     rows = list(data)
     if not rows:
         return {}
@@ -67,7 +70,9 @@ def _is_path(text: str) -> bool:
             return True
     except (OSError, ValueError):  # too long, or characters no file name can have
         return False
-    return not re.search(r"[,;\t|]", text) or text.lower().endswith((".csv", ".tsv", ".txt"))
+    if text.lstrip().startswith(("[", "{")):
+        return False
+    return not re.search(r"[,;\t|]", text) or text.lower().endswith((".csv", ".tsv", ".txt", ".json", ".jsonl"))
 
 
 def decode(data: bytes) -> str:
@@ -75,6 +80,66 @@ def decode(data: bytes) -> str:
     if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         return data.decode("utf-16")
     return data.decode("utf-8-sig")
+
+
+def parse_text(text: str, delimiter: str | None = None) -> Columns:
+    """Columns of a text in CSV, JSON or JSON Lines. A delimiter says that it is CSV."""
+    text = text.lstrip("\ufeff")
+    if delimiter is None and text.lstrip().startswith(("[", "{")):
+        try:
+            return _json_columns(_json_values(text))
+        except json.JSONDecodeError as error:
+            if _JSON.match(text):
+                raise ValueError(f"the text begins like JSON but is not valid JSON: {error}") from None
+        except RecursionError:
+            raise ValueError("the JSON text is nested too deeply") from None
+    return parse_csv(text, delimiter)
+
+
+def _json_values(text: str) -> list[Any]:
+    """The JSON values of a text one after the other: a single document, or JSON Lines."""
+    decoder, values, begin = json.JSONDecoder(), [], _VISIBLE.search(text)
+    while begin:
+        value, end = decoder.raw_decode(text, begin.start())
+        values.append(value)
+        begin = _VISIBLE.search(text, end)
+    return values
+
+
+def _json_columns(values: list[Any]) -> Columns:
+    """Columns of a list of objects, lists or values, of an object of columns, or of the one list of objects in an object."""
+    rows: Any = values if len(values) > 1 else values[0]
+    if isinstance(rows, dict):
+        lists = {name: value for name, value in rows.items() if isinstance(value, list) and value}
+        tables = [name for name, value in lists.items() if all(isinstance(row, dict) for row in value)]
+        if len(tables) > 1:
+            raise ValueError(f"the JSON object holds several tables ({', '.join(tables)}); give one of them")
+        if lists and not tables and len(lists) == len(rows) and len({len(value) for value in lists.values()}) == 1:
+            return {name: [_cell(value) for value in column] for name, column in lists.items()}
+        rows = lists[tables[0]] if tables else [rows]
+    if len(values) > 1 and all(isinstance(page, list) and all(isinstance(row, dict) for row in page) for page in rows):
+        rows = [row for page in rows for row in page]  # answers of an API, page after page
+    if all(isinstance(row, dict) for row in rows):
+        return load_table([_flat(row) for row in rows])
+    if all(isinstance(row, list) for row in rows):
+        named = all(isinstance(name, str) for name in rows[0])
+        cells = [[_cell(value) for value in row] for row in rows]
+        return _columns(cells[0], cells[1:]) if named else _columns([], cells)
+    if any(isinstance(row, (dict, list)) for row in rows):
+        raise ValueError("the JSON text is no table: its rows are neither all objects nor all lists")
+    return {"value": rows}
+
+
+def _flat(row: Mapping[str, Any], path: str = "") -> dict[str, Any]:
+    """The fields of an object, those of objects inside it under names such as ``user.name``."""
+    fields: dict[str, Any] = {}
+    for name, value in row.items():
+        fields.update(_flat(value, f"{path}{name}.") if isinstance(value, dict) and value else {path + name: _cell(value)})
+    return fields
+
+
+def _cell(value: Any) -> Any:
+    return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
 
 
 def _from_header(text: str, delimiter: str | None) -> str:

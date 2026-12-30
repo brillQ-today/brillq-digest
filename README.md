@@ -34,7 +34,7 @@
   </tr>
   <tr>
     <td width="50%" valign="top"><b>📏 Fits your token budget</b><br>You set the size; the least important facts go first.</td>
-    <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, rows, columns or a pandas data frame. Nothing to configure.</td>
+    <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, JSON, rows, columns or a pandas data frame. Nothing to configure.</td>
   </tr>
 </table>
 
@@ -152,7 +152,7 @@ Run `brillq-digest` without arguments for an overview and `brillq-digest --help`
 ```python
 from brillq_digest import digest_series, digest_table, digest_table_series
 
-prompt_part = digest_table("orders.csv", budget=600)              # CSV path or text
+prompt_part = digest_table("orders.csv", budget=600)              # path or text, CSV or JSON
 prompt_part = digest_table(rows, budget=600)                       # list of dicts, dict of columns, DataFrame
 prompt_part = digest_series(values, timestamps, name="requests", budget=300)
 prompt_part = digest_table_series("traffic.csv", time_column="time", budget=900)
@@ -166,7 +166,10 @@ Command line:
 brillq-digest table orders.csv --budget 600
 brillq-digest series traffic.csv --time time --value requests --budget 300
 brillq-digest table orders.csv --json
+curl -s https://api.example.com/orders | brillq-digest table -
 ```
+
+JSON may be a list of objects or of lists, JSON Lines, an object of columns, or an answer that holds one list of objects next to other fields, as APIs send it. Fields of nested objects get names such as `customer.city`.
 
 ## 🧮 How the numbers are found
 

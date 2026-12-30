@@ -57,7 +57,7 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 | | |
 |---|---|
 | [`cli.py`](src/brillq_digest/cli.py) | Command line interface |
-| [`load.py`](src/brillq_digest/load.py) | Loading tables from CSV, lists of rows, column dicts or data frames, and reading values |
+| [`load.py`](src/brillq_digest/load.py) | Loading tables from CSV, JSON, lists of rows, column dicts or data frames, and reading values |
 | [`series.py`](src/brillq_digest/series.py) | Profiling a time series: level, trend, seasonality, shifts, anomalies, recent change, shape |
 | [`stats.py`](src/brillq_digest/stats.py) | Numeric helpers, standard library only |
 | [`table.py`](src/brillq_digest/table.py) | Profiling a table: one summary per column, relationships between columns, example rows |

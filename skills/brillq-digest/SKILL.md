@@ -1,6 +1,6 @@
 ---
 name: brillq-digest
-description: Summarize large CSV tables and time series exactly and compactly with the brillq-digest command before reasoning about them. Use when a data file is too large to read, when asked about trends, outliers, seasonality or distributions in data, or before putting data into a prompt.
+description: Summarize large tables (CSV or JSON) and time series exactly and compactly with the brillq-digest command before reasoning about them. Use when a data file is too large to read, when asked about trends, outliers, seasonality or distributions in data, or before putting data into a prompt.
 license: Apache-2.0
 compatibility: Requires Python 3.10+ and the brillq-digest package (pip install git+https://github.com/brillQ824/brillq-digest).
 ---
@@ -11,7 +11,7 @@ Do not read thousands of raw rows. Compute a digest and reason from it.
 
 ## Steps
 
-1. For a table: `brillq-digest table data.csv --budget 600`
+1. For a table: `brillq-digest table data.csv --budget 600`. It also reads JSON and JSON Lines, and `-` reads from a pipe.
 2. For time series (a time column and numeric columns): `brillq-digest series data.csv --time <time column> --budget 800`
    Add `--value <column>` to focus on specific columns.
 3. Read the digest. Quote its numbers as they are; they are computed from the full data.

@@ -5,9 +5,10 @@
 First public release.
 
 - Table profiles: column types, missing values, distributions, outliers, categories, dates, yes or no values, identifiers, text, duplicates, correlations, group effects and example rows.
-- Time series profiles: level, Theil-Sen trend, seasonality by autocorrelation, level shifts, anomalies against a rolling median, gaps, recent change and key points of the shape.
+- Time series profiles: level, Theil-Sen trend, seasonality by autocorrelation, level shifts, anomalies apart from trend and season, gaps, recent change and key points of the shape.
 - English and Polish number notation, common date formats, CSV with any delimiter, JSON and JSON Lines, rows, column dicts and data frames.
-- Text digests within a token budget and JSON profiles.
+- Text digests within a token budget, counted about as tokenizers do, and JSON profiles.
+- Every printed figure checked with pandas, SciPy and statsmodels on public tables and series, and findings compared with the marks of people (`validation/`).
 - `brillq-digest table` and `brillq-digest series` commands.
 - Agent Skill in `skills/brillq-digest`.
 - `brillq-digest demo`: a tour on built-in sample data that needs no setup, and an overview when the command is run without arguments.

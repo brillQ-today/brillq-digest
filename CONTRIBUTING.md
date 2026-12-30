@@ -61,7 +61,9 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 | [`series.py`](src/brillq_digest/series.py) | Profiling a time series: level, trend, seasonality, shifts, anomalies, recent change, shape |
 | [`stats.py`](src/brillq_digest/stats.py) | Numeric helpers, standard library only |
 | [`table.py`](src/brillq_digest/table.py) | Profiling a table: one summary per column, relationships between columns, example rows |
+| [`tokens.py`](src/brillq_digest/tokens.py) | How many tokens a text takes, estimated without a tokenizer |
 | [`visual.py`](src/brillq_digest/visual.py) | The picture and the report of a digest: the data as it is, with what the digest says about it written on top |
+| [`validation/`](validation) | measurements on data made by others |
 | [`skills/`](skills) | the skill that teaches coding agents to use the library |
 | [`tests/`](tests) | the tests; `test_console.py` and `test_report.py` are the same in every brillQ library |
 | `_console.py`, `_stage.py` | terminal output and drawing, the same files in all ten brillQ libraries: please open an issue before you change them |

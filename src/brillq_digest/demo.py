@@ -25,7 +25,7 @@ from .table import digest_table
 from .tokens import count_tokens
 
 NAME = "brillQ Digest"
-TAGLINE = "A 50,000-token table in under 500 tokens, with every number computed, not guessed."
+TAGLINE = "A 125,000-token table in under 500 tokens, with every number computed, not guessed."
 COMMANDS = [
     ("brillq-digest demo", "a short tour on built-in sample data, no setup needed"),
     ("brillq-digest table orders.csv --budget 600", "a table as a digest of about 600 tokens"),

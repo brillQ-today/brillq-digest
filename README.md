@@ -7,11 +7,12 @@
 
 <h1 align="center">brillQ Digest</h1>
 
-<p align="center"><b>A 50,000-token table in under 500 tokens, with every number computed, not guessed.</b></p>
+<p align="center"><b>A 125,000-token table in under 500 tokens, with every number computed, not guessed.</b></p>
 
 <p align="center">
   <a href="https://github.com/brillQ824/brillq-digest/actions/workflows/ci.yml"><img alt="Status of the tests on Linux, macOS and Windows" src="https://img.shields.io/github/actions/workflow/status/brillQ824/brillq-digest/ci.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=tests%20on%20Linux%20%C2%B7%20macOS%20%C2%B7%20Windows"></a>
   <a href="https://github.com/brillQ824/brillq-digest/tree/coverage"><img alt="Share of the code that the tests run" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FbrillQ824%2Fbrillq-digest%2Fcoverage%2Fbadge.json&style=flat-square&labelColor=2A2F35"></a>
+  <a href="validation/README.md"><img alt="Status of the measurement on data made by others" src="https://img.shields.io/github/actions/workflow/status/brillQ824/brillq-digest/validation.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=measured%20on%20data%20of%20others"></a>
   <br>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-C9971C?style=flat-square&labelColor=2A2F35&logo=python&logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-C9971C?style=flat-square&labelColor=2A2F35">
@@ -23,6 +24,7 @@
   <a href="#-quick-start">Quick start</a> ·
   <a href="#-every-result-is-a-picture">Pictures and reports</a> ·
   <a href="#-side-by-side">Side by side</a> ·
+  <a href="#-measured-on-data-made-by-others">Measured</a> ·
   <a href="#-usage">Usage</a> ·
   <a href="#-the-brillq-family">The brillQ family</a>
 </p>
@@ -84,11 +86,28 @@ brillq-digest demo --report demo.html
 | Fits a token budget you choose | — | — | ✅ |
 | Written for a language model | — | — | ✅ |
 
+## 📏 Measured on data made by others
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
+    <img src="docs/measured-light.svg" alt="50,285 of 50,323 figures about public tables are right. Figures that are right (checked with pandas, SciPy and statsmodels, for 486 public tables): brillQ Digest 99.9%. Right rhythm named (225 hourly series that repeat every day or week): brillQ Digest 95.6%, highest autocorrelation peak 92.9%. Rhythm named where there is none (261 yearly series): brillQ Digest 2.7%, highest autocorrelation peak 27.2%. Unusual stretches told (61 that people marked in 34 series): brillQ Digest 63.9%, 3 standard deviations 63.9%. Mostly missed: lasting changes. Most people marked one in 20 of 25 series, and Digest names one in 3." width="100%">
+  </picture>
+</p>
+
+Every figure that brillQ Digest prints about 486 public tables, from [seaborn](https://github.com/mwaskom/seaborn-data), [Vega](https://github.com/vega/vega-datasets) and [R packages](https://github.com/vincentarelbundock/Rdatasets), was computed a second time with pandas, SciPy and statsmodels. The series come from the [M4 competition](https://github.com/Mcompetitions/M4-methods), [Numenta](https://github.com/numenta/NAB) and the [Alan Turing Institute](https://github.com/alan-turing-institute/TCPD), with marks that people made.
+
+- **The figures are right, and they fit.** 50,285 of 50,323 agree in every printed digit. The 38 others come from three files in which `-` or `?` stands in a cell: a gap for Digest, a word for pandas. Every text keeps to a budget of 200, 400 or 800 tokens, counted with the tokenizer of GPT-4o.
+- **A rhythm is found, and rarely made up.** The day or the week is named in 95.6% of the hourly series. Yearly series have no rhythm, and 2.7% get one by mistake. The highest peak of the autocorrelation gives one to 27.2%.
+- **What it misses.** Of the unusual stretches that people marked it tells 63.9%, as many as a rule of three standard deviations. Lasting changes are mostly missed: people see more than the rule does, so look at the curve too. More in [validation/README.md](validation/README.md).
+
+brillQ ran the measurement; the data, the labels and the reference tools are the work of others. [GitHub repeats it](https://github.com/brillQ824/brillq-digest/actions/workflows/validation.yml) after every change of the code, and so can you: `python validation/run.py --check`. If you try the library on data of your own, [tell us what came out](https://github.com/brillQ824/brillq-digest/issues/new?template=2-measurement.yml), good or bad.
+
 ## 💡 In plain words
 
 Pasting data into a prompt fails twice. Large data does not fit, or costs a fortune in tokens, and data that fits is read badly: models miscount, average in their head, overlook the one outlier and cannot see a weekly pattern in thousands of numbers.
 
-brillQ Digest does the reading in code. It computes what an analyst would look at first (types, ranges, distributions, categories, correlations, trends, seasonality, sudden shifts and outliers) and writes it as short, plain text that fits a token budget you choose. A table of about 50,000 tokens becomes a description of a few hundred, and every number in it is calculated from the data, not guessed by the model.
+brillQ Digest does the reading in code. It computes what an analyst would look at first (types, ranges, distributions, categories, correlations, trends, seasonality, sudden shifts and outliers) and writes it as short, plain text that fits a token budget you choose. A table of about 125,000 tokens becomes a description of a few hundred, and every number in it is calculated from the data, not guessed by the model.
 
 Use it whenever an agent has to reason about a CSV file, a data frame or a time series.
 
@@ -103,7 +122,7 @@ Every number in the digest is calculated from the data. The text fits a token bu
 
 ## 🧪 Example
 
-A 5,000-row CSV of orders (199 KB, roughly 51,000 tokens) becomes about 260 tokens:
+A 5,000-row CSV of orders (199 KB, about 125,000 tokens) becomes about 400 tokens:
 
 ```text
 orders.csv: 5,000 rows x 7 columns.
@@ -122,15 +141,15 @@ Example (highest discount_pct): order_id=A104999, date=2025-03-25, region=North,
 Example (lowest discount_pct): order_id=A100001, date=2025-01-01, region=East, units=5, unit_price=29.9, discount_pct=0, revenue=149.5
 ```
 
-Three months of hourly traffic (2,160 points, roughly 11,300 tokens as raw rows) in about 200 tokens:
+Three months of hourly traffic (2,160 points, about 28,000 tokens as raw rows) in fewer than 400 tokens:
 
 ```text
 Series requests_per_hour: 2,160 points, 2025-01-01 to 2025-03-31 23:00, every hour.
 Level: mean 496.2, median 497.5, std 82.58; min 320 at 2025-01-03; max 1290 at 2025-01-26 11:00; first 341, last 530.
-Trend: rising (robust slope 2.064 per day, last tenth vs first tenth +36.4%).
-Seasonality: repeats every 24 points (one day), autocorrelation 0.88.
-Level shifts: at 2025-02-24 04:00 507 -> 559.4.
-Anomalies: 2025-01-26 11:00 1290 (z +9.5).
+Trend: rising (robust slope 2.089 per day, last tenth vs first tenth +36.4%).
+Seasonality: repeats every 24 points (one day), autocorrelation 0.94.
+Level shifts: at 2025-02-24 04:00 482.1 -> 541.4.
+Anomalies: 2025-01-26 11:00 1290 (z +62.0).
 Recent: last 216 points mean 578.3 vs 566.8 before (+2.0%).
 Shape of the rolling median (12 key points): 2025-01-01 443, 2025-01-01 17:00 401, 2025-01-08 19:00 451, 2025-01-10 18:00 415, 2025-02-07 20:00 489, 2025-02-10 08:00 454, 2025-02-21 16:00 467, 2025-02-24 20:00 560, 2025-03-09 17:00 540, 2025-03-23 20:00 589, 2025-03-26 16:00 560, 2025-03-31 23:00 608.
 ```
@@ -173,16 +192,16 @@ JSON may be a list of objects or of lists, JSON Lines, an object of columns, or 
 
 ## 🧮 How the numbers are found
 
-- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing. A column is read with one order of day and month; when every date fits both, the day comes first. Dates with different time zones are given in UTC. Infinite values are counted and left out of the statistics.
+- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing; in a column of words `none` is a word like any other. Comment lines (`#`) above the header of a CSV file are skipped. A column is read with one order of day and month; when every date fits both, the day comes first. Dates with different time zones are given in UTC. Infinite values are counted and left out of the statistics.
 - **Outliers** in tables lie more than three interquartile ranges beyond the quartiles.
-- **Trend** is the Theil-Sen slope (the median of pairwise slopes), which outliers do not pull.
-- **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data).
-- **Level shifts** compare the median of a window after each point with the median of the window before it, on data with the seasonal pattern removed and extreme values clipped; a jump counts when it is far beyond the typical difference.
-- **Anomalies** are points whose distance from a rolling median is at least five robust standard deviations (median absolute deviation; the mean absolute deviation when most points equal their median).
+- **Trend** is the Theil-Sen slope, the median of the slopes between all pairs of points, which outliers do not pull.
+- **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data). The curve has to dip and rise again, so neighbours that are alike are not taken for a rhythm.
+- **Level shifts** compare the median of a window after each point with the median of the window before it, on data with the seasonal pattern removed and extreme values clipped. The window is a twentieth of the series, at least one period and ten points; a jump counts when it is far beyond the typical difference.
+- **Anomalies** are points at least five robust standard deviations away from the median of the points around them, a tenth of the series, without the trend and the seasonal pattern. What nine of ten points stay within counts as usual. Neighbouring points are one event, told by the farthest of them.
 - **Shape** keeps the points of the rolling median that best preserve the curve (Ramer-Douglas-Peucker).
 - **Group effects** report when a category explains at least 10% of the variance of a numeric column, also after allowing for the number of categories.
 
-The budget is counted as four characters per token.
+- **Tokens** are estimated by cutting the text about as tokenizers do, rather a few too many than too few. A digest has about two characters per token, prose about four, so a fixed number of characters would not do.
 
 ## 🤖 Agent Skill
 
@@ -192,6 +211,7 @@ The budget is counted as four characters per token.
 
 - One table at a time; joins and pivots are up to you.
 - Columns with mixed types are described by their dominant type.
+- In a series that grows many times over, ordinary swings near its end can look unusual. Digest the logarithm of such values.
 - Seasonality without a time column is searched up to a period of 400 points, in series longer than 3,000 points on the latest 3,000.
 
 ## 🧰 The brillQ family
@@ -218,6 +238,7 @@ Ten small tools for people who build with AI agents. Each works on its own, has 
 | **Tests** | [run on GitHub](https://github.com/brillQ824/brillq-digest/actions/workflows/ci.yml) after every change and every week: Linux with Python 3.10 to 3.15, Windows and macOS with Python 3.13, together with checks of types and style |
 | **The family** | [one agent that uses all ten](https://github.com/brillQ824/brillQ/tree/main/integration): after every push this library [runs together with the nine others](https://github.com/brillQ824/brillq-digest/actions/workflows/family.yml) |
 | **Coverage** | [a public page](https://github.com/brillQ824/brillq-digest/tree/coverage) shows for every file which lines and branches the tests run |
+| **Validation** | [validation/](validation/README.md): the library measured on data and labels made by others, with what it misses; [repeated on GitHub](https://github.com/brillQ824/brillq-digest/actions/workflows/validation.yml) after every change of the code |
 | **Security** | [SECURITY.md](SECURITY.md): what the library touches, its known limits, and how to report a vulnerability |
 | **Contributions** | [CONTRIBUTING.md](CONTRIBUTING.md): where to start, how to set up, and what we look for |
 | **Citation** | [CITATION.cff](CITATION.cff), also behind "Cite this repository" on GitHub |

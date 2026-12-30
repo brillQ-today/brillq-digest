@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import math
+import random
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Sequence
+from functools import cache
+from itertools import combinations, pairwise
 from operator import mul
 
 
@@ -99,20 +104,70 @@ def ols_slope(x: Sequence[float], y: Sequence[float]) -> tuple[float, float]:
     return slope, my - slope * mx
 
 
-def theil_sen(x: Sequence[float], y: Sequence[float], max_points: int = 400) -> float:
-    """Median of pairwise slopes, robust to outliers. Long series are thinned evenly."""
-    n = len(x)
-    if n < 2:
-        return 0.0
-    step = max(1, n // max_points)
-    xs, ys = x[::step], y[::step]
-    slopes = sorted(
-        (ys[j] - ys[i]) / (xs[j] - xs[i])
-        for i in range(len(xs))
-        for j in range(i + 1, len(xs))
-        if xs[j] != xs[i]
-    )
+def theil_sen(x: Sequence[float], y: Sequence[float]) -> float:
+    """Median of the slopes between all pairs of points, which outliers do not pull."""
+    points = sorted(zip(x, y))
+    if len(points) > 300:
+        return _middle_slope(points)
+    slopes = sorted((d - b) / (c - a) for (a, b), (c, d) in combinations(points, 2) if c > a)
     return quantile(slopes, 0.5) if slopes else 0.0
+
+
+def _middle_slope(points: Sequence[tuple[float, float]]) -> float:
+    """The median slope between more points than can be paired one by one.
+
+    A slope is less than s when y - s * x puts its two points in the opposite order, and pairs in the opposite
+    order can be counted without looking at each. That gives the rank of any s. A search through the slopes of
+    a sample finds the two that the median lies between, and only the pairs between those two are listed.
+    """
+    n = len(points)
+    level = sorted(b for _, b in points)[n // 2]
+    xs, ys = [a - points[0][0] for a, _ in points], [b - level for _, b in points]
+    pairs = n * (n - 1) // 2 - sum(c * (c - 1) // 2 for c in Counter(xs).values())
+    steepest = 1.1 * (max(ys) - min(ys)) / min((b - a for a, b in pairwise(xs) if b > a), default=math.inf)
+    if not steepest:
+        return 0.0
+    draw = random.Random(n).choices(range(n), k=2 * min(8 * n, 40_000))
+    sample = sorted({-steepest, steepest, *((ys[j] - ys[i]) / (xs[j] - xs[i]) for i, j in zip(draw[::2], draw[1::2]) if xs[i] != xs[j])})
+    grain = 1e-9 * (sample[len(sample) * 3 // 4] - sample[len(sample) // 4])  # slopes this close are the same one
+
+    def order(s: float) -> list[int]:
+        height = [b - s * a for a, b in zip(xs, ys)]
+        return sorted(range(n), key=height.__getitem__)
+
+    @cache
+    def smaller(s: float) -> int:
+        """How many slopes are less than s: pairs of which the later point comes first."""
+        size = 2 * math.isqrt(n)
+        blocks: list[list[int]] = [[] for _ in range(n // size + 1)]
+        filled = [0] * len(blocks)
+        count = 0
+        for seen, i in enumerate(order(s)):
+            block = blocks[i // size]
+            place = bisect_left(block, i)
+            count += seen - sum(filled[: i // size]) - place
+            block.insert(place, i)
+            filled[i // size] += 1
+        return count
+
+    def ranked(rank: int) -> float:
+        """The slope that has ``rank`` smaller ones."""
+        at = bisect_right(sample, rank, key=lambda s: smaller(s + 1e-9 * abs(s) + grain))
+        top = sample[at] - 1e-9 * abs(sample[at]) - grain
+        if smaller(top) <= rank:  # many pairs can share a slope, above all zero
+            return sample[at]
+        floor = sample[at - 1] + 1e-9 * abs(sample[at - 1]) + grain
+        by_top = order(top)
+        places = {point: place for place, point in enumerate(by_top)}
+        passed: list[int] = []
+        between = []
+        for i in order(floor):
+            place = bisect_left(passed, places[i])
+            between += [(ys[i] - ys[j]) / (xs[i] - xs[j]) for j in map(by_top.__getitem__, passed[place:]) if xs[i] != xs[j]]
+            passed.insert(place, places[i])
+        return sorted(between)[min(rank - smaller(floor), len(between) - 1)]
+
+    return (ranked((pairs - 1) // 2) + ranked(pairs // 2)) / 2 + 0.0
 
 
 def autocorrelation(values: Sequence[float], lag: int) -> float:

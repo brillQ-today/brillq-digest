@@ -24,7 +24,7 @@ from brillq_digest import (
 )
 from brillq_digest.cli import main
 from brillq_digest.load import datetimes, numbers, to_datetime
-from brillq_digest.stats import fmt, mean, pearson, quantile, std
+from brillq_digest.stats import fmt, mean, pearson, quantile, std, theil_sen
 
 
 def column(profile, name):
@@ -50,6 +50,19 @@ def test_statistics_agree_with_the_standard_library():
             assert pearson(x, y) == pytest.approx(statistics.correlation(x, y))
     info = column(profile_table({"x": [2, 4, 4, 4, 5, 5, 7, 9, 100, -100]}), "x")
     assert (info["outliers_high"], info["outliers_low"], info["negatives"], info["median"]) == (1, 1, 1, 4.5)
+
+
+def test_the_robust_slope_is_the_median_over_all_pairs_of_a_long_series():
+    rng = random.Random(8)
+    n = 420
+    regular, clustered = [float(i) for i in range(n)], sorted(rng.random() ** 3 * 1e6 for _ in range(n))
+    for x, y in ((regular, [i if i % 2 else -i for i in range(n)]),  # every second point tells another story
+                 (regular, [0.003 * i + rng.gauss(0, 1) for i in range(n)]), (regular, [rng.randint(0, 3) for _ in range(n)]),
+                 (regular, [round(20 + 0.01 * i + rng.gauss(0, 0.3), 1) for i in range(n)]), (clustered, [rng.lognormvariate(0, 2) for _ in range(n)]),
+                 ([1.7e9 + 60 * (i // 3) for i in range(n)], [1e6 + rng.gauss(0, 2) for _ in range(n)]), ([0.0] * 419 + [5.0], [float(i) for i in range(n)])):
+        slopes = [(y[j] - y[i]) / (x[j] - x[i]) for i in range(n) for j in range(i + 1, n) if x[j] > x[i]]
+        assert theil_sen(x, y) == pytest.approx(statistics.median(slopes), rel=1e-9, abs=1e-12)
+    assert theil_sen(regular, [7.0] * n) == 0.0 and theil_sen([3.0] * n, regular) == 0.0
 
 
 def test_constant_columns_have_no_spread_and_no_correlation():

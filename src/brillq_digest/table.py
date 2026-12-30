@@ -23,6 +23,7 @@ from .load import (
     zone,
 )
 from .stats import correlation, explained, fmt, mad, mean, pearson, quantile, standardized, std
+from .tokens import count_tokens, name_some
 
 CATEGORY_LIMIT = 50
 
@@ -278,27 +279,33 @@ def column_line(info: dict[str, Any]) -> str:
 
 
 def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table") -> str:
-    """Text digest within about ``budget`` tokens (1 token is counted as 4 characters)."""
-    limit = budget * 4
+    """Text digest within about ``budget`` tokens."""
     if not profile["columns"]:
         return f"{name}: empty."
     head = f"{name}: {profile['rows']:,} rows x {len(profile['columns'])} columns"
     if profile["duplicates"]:
         head += f" ({profile['duplicates']:,} duplicate rows)"
-    lines = [head + ".", "Columns:"]
-    used = sum(len(line) + 1 for line in lines)
+    lines: list[str] = []
+    used = 0
+
+    def add(line: str, limit: float = math.inf) -> bool:
+        nonlocal used
+        cost = count_tokens(line) + 1
+        if used + cost > limit:
+            return False
+        lines.append(line)
+        used += cost
+        return True
+
+    add(head + ".")
+    add("Columns:")
     skipped = []
     for info in profile["columns"]:
-        line = column_line(info)
-        if used + len(line) + 1 > limit * 0.75:
+        if not add(column_line(info), 0.75 * budget):
             skipped.append(_short(info["name"]))
-            continue
-        lines.append(line)
-        used += len(line) + 1
     if skipped:
-        line = f"- {len(skipped)} more columns: {', '.join(skipped)}"
-        lines.append(line[: max(40, int(limit * 0.9) - used)])
-        used += len(lines[-1]) + 1
+        line = f"- {len(skipped)} more columns: "
+        add(line + name_some(skipped, 0.9 * budget - used - count_tokens(line)))
     extra: list[str] = []
     for a, b, r in profile["correlations"]:
         strength = "strong" if abs(r) >= 0.8 else "moderate"
@@ -307,21 +314,14 @@ def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table"
         means = ", ".join(f"{_short(member)} {fmt(m)}" for member, m, _ in group["means"][:6])
         value, by = _short(group["value"]), _short(group["by"])
         extra.append(f"- {value} by {by}: {means} ({by} explains {_percent(group['eta2'])} of the variance)")
-    if extra:
-        candidate = ["Relationships:", *extra]
-        for line in candidate:
-            if used + len(line) + 1 > limit:
+    if extra and add(f"Relationships:\n{extra[0]}", budget):
+        for line in extra[1:]:
+            if not add(line, budget):
                 break
-            lines.append(line)
-            used += len(line) + 1
     for which, row in profile["examples"]:
         line = f"Example ({_short(which)}): " + ", ".join(f"{_short(k)}={_value(v)}" for k, v in row.items())
-        if len(line) > 300:
-            line = line[:297] + "..."
-        if used + len(line) + 1 > limit:
+        if not add(line if len(line) <= 300 else line[:297] + "...", budget):
             break
-        lines.append(line)
-        used += len(line) + 1
     return "\n".join(lines)
 
 

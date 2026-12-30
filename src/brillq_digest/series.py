@@ -21,7 +21,9 @@ from .load import (
     zone,
 )
 from .stats import best_period, fmt, level_shifts, mad, mean, quantile, rdp, std, theil_sen
+from .tokens import count_tokens, name_some
 
+LEAST = 200  # tokens in which one of several series is told
 _SEASONS = {  # step in seconds -> candidate periods (in steps) and their names
     60: [(60, "hour"), (1440, "day")],
     300: [(12, "hour"), (288, "day"), (2016, "week")],
@@ -231,12 +233,11 @@ def _period_text(season: dict[str, Any], step: float | None) -> str:
     return f"every {period} points"
 
 
-def render_series(profile: dict[str, Any], budget: int = 400) -> str:
-    limit = budget * 4
+def _lines(profile: dict[str, Any], brevity: int = 0) -> list[str]:
+    """The lines of the digest, the most important first. With more ``brevity`` the shape gets fewer points and
+    then goes, fewer of the anomalies are listed, the recent change goes and the level loses its places."""
     name = " ".join(str(profile["name"]).split())
     n = profile["points"]
-    if n == 0:
-        return f"Series {name}: no numeric values."
     head = f"Series {name}: {n:,} points"
     if profile.get("start") is not None:
         head += f", {_label(profile['start'], 0)} to {_label(profile['end'], n - 1)}{zone(profile['start'])}"
@@ -251,11 +252,14 @@ def render_series(profile: dict[str, Any], budget: int = 400) -> str:
     if profile.get("missing"):
         head += f", {profile['missing']} rows without a number" + (" or a date" if profile["start"] is not None else "")
     lines = [head + "."]
-    lines.append(
-        f"Level: mean {fmt(profile['mean'])}, median {fmt(profile['median'])}, std {fmt(profile['std'])}; "
-        f"min {fmt(profile['min'])} at {profile['min_at']}; max {fmt(profile['max'])} at {profile['max_at']}; "
-        f"first {fmt(profile['first'])}, last {fmt(profile['last'])}."
-    )
+    if brevity < 6:
+        lines.append(
+            f"Level: mean {fmt(profile['mean'])}, median {fmt(profile['median'])}, std {fmt(profile['std'])}; "
+            f"min {fmt(profile['min'])} at {profile['min_at']}; max {fmt(profile['max'])} at {profile['max_at']}; "
+            f"first {fmt(profile['first'])}, last {fmt(profile['last'])}."
+        )
+    else:
+        lines.append(f"Level: mean {fmt(profile['mean'])}, min {fmt(profile['min'])}, max {fmt(profile['max'])}.")
     trend = profile.get("trend")
     if trend:
         rate = (f"{fmt(trend['per_day'])} per day" if trend["per_day"] is not None
@@ -271,37 +275,51 @@ def render_series(profile: dict[str, Any], budget: int = 400) -> str:
         text = "; ".join(f"at {s['at']} {fmt(s['before'])} -> {fmt(s['after'])}" for s in profile["shifts"])
         lines.append(f"Level shifts: {text}.")
     if profile.get("anomalies"):
-        text = "; ".join(f"{a['at']} {fmt(a['value'])} (z {a['z']:+.1f})" for a in profile["anomalies"])
-        more = profile["anomaly_count"] - len(profile["anomalies"])
+        listed = profile["anomalies"][:6 if brevity < 4 else 3 if brevity < 6 else 1]
+        text = "; ".join(f"{a['at']} {fmt(a['value'])} (z {a['z']:+.1f})" for a in listed)
+        more = profile["anomaly_count"] - len(listed)
         lines.append(f"Anomalies: {text}" + (f"; {more} more" if more > 0 else "") + ".")
     elif "anomalies" in profile:
         lines.append("Anomalies: none (robust z-score 5 or more).")
-    if profile.get("recent"):
+    if profile.get("recent") and brevity < 5:
         r = profile["recent"]
         change = "" if math.isnan(r["change"]) else f" ({r['change']:+.1%})"
         lines.append(f"Recent: last {r['points']} points mean {fmt(r['mean'])} vs {fmt(r['before'])} before{change}.")
     shape = profile.get("shape")
-    out: list[str] = []
-    used = 0
-    for line in lines:
-        if used + len(line) + 1 > limit:
-            break
-        out.append(line)
-        used += len(line) + 1
-    if shape and used < limit:
-        points = [f"{at} {fmt(value)}" for at, value in shape]
+    if shape and brevity < 3:
+        for _ in range(brevity):  # every second point, and always the last
+            shape = [*shape[:-1:2], shape[-1]] if len(shape) > 4 else shape
         title = "Shape of the rolling median" if profile.get("shape_smoothed") else "Shape"
-        line = f"{title} ({len(points)} key points): " + ", ".join(points) + "."
-        while len(points) > 4 and used + len(line) + 1 > limit:
-            points = points[::2] if len(points) > 6 else points[:-1]
-            line = f"{title} ({len(points)} key points): " + ", ".join(points) + "."
-        if used + len(line) + 1 <= limit:
-            out.append(line)
-    return "\n".join(out)
+        lines.append(f"{title} ({len(shape)} key points): " + ", ".join(f"{at} {fmt(value)}" for at, value in shape) + ".")
+    return lines
+
+
+def render_series(profile: dict[str, Any], budget: int = 500) -> str:
+    """Text digest within about ``budget`` tokens: as much detail as they can hold."""
+    if profile["points"] == 0:
+        return f"Series {' '.join(str(profile['name']).split())}: no numeric values."
+    for brevity in range(7):
+        text = "\n".join(_lines(profile, brevity))
+        if count_tokens(text) <= budget:
+            return text
+    while "\n" in text and count_tokens(text) > budget:
+        text = text.rpartition("\n")[0]
+    return text
+
+
+def render_several(profiles: Sequence[dict[str, Any]], budget: int = 800) -> str:
+    """Several series in one budget. Those that it has no room for are named."""
+    if not profiles:
+        return "No numeric columns to describe."
+    fitting = max(1, min(len(profiles), budget // LEAST))
+    rest = [" ".join(str(p["name"]).split()) for p in profiles[fitting:]]
+    more = f"{len(rest)} more columns: {name_some(rest, 0.1 * budget)}" if rest else ""
+    share = (budget - count_tokens(more)) // fitting
+    return "\n\n".join([render_series(p, share) for p in profiles[:fitting]] + [more] * bool(rest))
 
 
 def digest_series(values: Sequence[Any], times: Sequence[Any] | None = None, *, name: str = "series",
-                  budget: int = 400) -> str:
+                  budget: int = 500) -> str:
     """Profile a series and describe it in about ``budget`` tokens."""
     return render_series(profile_series(values, times, name=name), budget)
 
@@ -319,7 +337,4 @@ def digest_table_series(data: Any, time_column: str, value_columns: Sequence[str
             raise KeyError(f"no column {name!r}")
     times = columns[time_column]
     names = list(value_columns) if value_columns else numeric_columns(columns, time_column)
-    if not names:
-        return "No numeric columns to describe."
-    share = max(150, budget // len(names))
-    return "\n\n".join(digest_series(columns[name], times, name=name, budget=share) for name in names)
+    return render_several([profile_series(columns[name], times, name=name) for name in names], budget)

@@ -22,6 +22,7 @@ from ._console import (
 )
 from .series import digest_series, profile_series
 from .table import digest_table
+from .tokens import count_tokens
 
 NAME = "brillQ Digest"
 TAGLINE = "A 50,000-token table in under 500 tokens, with every number computed, not guessed."
@@ -61,10 +62,6 @@ def traffic_series(points: int = 2160, seed: int = 3) -> tuple[list[int], list[s
     return values, times
 
 
-def _tokens(text: str) -> int:
-    return max(1, round(len(text) / 4))
-
-
 def intro() -> int:
     return welcome(NAME, __version__, TAGLINE, COMMANDS)
 
@@ -75,24 +72,20 @@ def run(report: str | None = None) -> int:
     say("Models skip rows, average in their head and miss the one outlier.")
 
     raw = orders_csv()
-    digest = digest_table(raw, budget=300, name="orders.csv")
+    digest = digest_table(raw, budget=600, name="orders.csv")
     heading(f"A table: orders.csv, 5,000 rows, {len(raw) / 1024:.0f} KB")
     quote(digest, "cyan", limit=92)
     values, times = traffic_series()
     series_raw = "\n".join(f"{t},{v}" for t, v in zip(times, values))
-    series = digest_series(values, times, name="requests_per_hour", budget=150)
+    series = digest_series(values, times, name="requests_per_hour", budget=250)
     heading(f"A time series: requests per hour to a web service, {len(values):,} points")
     quote(series, "cyan", limit=92)
 
     heading("What the model has to read")
-    table([
-        ("orders.csv, raw", bar(_tokens(raw), _tokens(raw), good_high=False), f"about {_tokens(raw):,} tokens"),
-        ("orders.csv, digest", bar(_tokens(digest), _tokens(raw), good_high=False), f"about {_tokens(digest):,} tokens"),
-        ("traffic, raw", bar(_tokens(series_raw), _tokens(raw), good_high=False), f"about {_tokens(series_raw):,} tokens"),
-        ("traffic, digest", bar(_tokens(series), _tokens(raw), good_high=False), f"about {_tokens(series):,} tokens"),
-    ])
-    ratio = _tokens(raw) / _tokens(digest)
-    verdict(f"{ratio:.0f} times smaller, and the spike, the step up and the daily rhythm are stated, not left to luck.")
+    sizes = [(name, count_tokens(text)) for name, text in (("orders.csv, raw", raw), ("orders.csv, digest", digest),
+                                                           ("traffic, raw", series_raw), ("traffic, digest", series))]
+    table([(name, bar(size, sizes[0][1], good_high=False), f"about {size:,} tokens") for name, size in sizes])
+    verdict(f"{sizes[0][1] / sizes[1][1]:.0f} times smaller, and the spike, the step up and the daily rhythm are stated, not left to luck.")
     say(paint("Both data sets are made up and generated on the spot; every number above was computed from them.", "dim"))
     if report:
         from . import visual

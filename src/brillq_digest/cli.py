@@ -13,8 +13,9 @@ from typing import Any
 from . import __version__
 from ._console import echo, report_option, run_cli, save_report
 from .load import Columns, decode, parse_csv
-from .series import numeric_columns, profile_series, render_series
+from .series import LEAST, numeric_columns, profile_series, render_series, render_several
 from .table import profile_table, render_table
+from .tokens import count_tokens
 
 
 def _plain(value: Any) -> Any:
@@ -54,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     series.add_argument("file", help="CSV file, or - for stdin")
     series.add_argument("--time", dest="time_column", help="time column (default: none, use row order)")
     series.add_argument("--value", action="append", dest="values", help="value column (repeat; default: all numeric)")
-    series.add_argument("--budget", type=int, default=800)
+    series.add_argument("--budget", type=int, default=800, help="approximate tokens for all of them together (default 800)")
     series.add_argument("--json", action="store_true")
     report_option(series)
     return parser
@@ -63,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
 def _series_report(args: argparse.Namespace, columns: Columns, times: list[Any] | None, profiles: list[dict[str, Any]]) -> None:
     from . import visual
 
-    share = max(150, args.budget // max(1, len(profiles)))
+    share = max(LEAST, args.budget // max(1, len(profiles)))
     items = [(profile, columns[profile["name"]], times, render_series(profile, share)) for profile in profiles if profile.get("points")]
     if not items:
         raise ValueError("no numeric column to draw")
@@ -80,8 +81,8 @@ def _main(argv: list[str] | None = None) -> int:
         if args.report:
             from . import visual
 
-            digest = render_table(profile, args.budget, name)
-            save_report(args.report, visual.draw_table(profile, digest, len(text), name), visual.report_table(profile, digest, len(text), name))
+            digest, raw = render_table(profile, args.budget, name), count_tokens(text)
+            save_report(args.report, visual.draw_table(profile, digest, raw, name), visual.report_table(profile, digest, raw, name))
         echo(json.dumps(_plain(profile), indent=2) if args.json else render_table(profile, args.budget, name))
         return 0
     for wanted in (*([args.time_column] if args.time_column else []), *(args.values or [])):
@@ -92,13 +93,7 @@ def _main(argv: list[str] | None = None) -> int:
     profiles = [profile_series(columns[v], times, name=v) for v in values]
     if args.report:
         _series_report(args, columns, times, profiles)
-    if args.json:
-        echo(json.dumps(_plain(profiles), indent=2))
-    elif not profiles:
-        echo("No numeric columns to describe.")
-    else:
-        share = max(150, args.budget // len(profiles))
-        echo("\n\n".join(render_series(p, share) for p in profiles))
+    echo(json.dumps(_plain(profiles), indent=2) if args.json else render_several(profiles, args.budget))
     return 0
 
 

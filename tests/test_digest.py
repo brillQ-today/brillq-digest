@@ -167,4 +167,4 @@ def test_readme_examples_are_real_output():
     text = readme.read_text(encoding="utf-8")
     values, times = traffic_series()
     assert digest_table(orders_csv(), budget=450, name="orders.csv") in text
-    assert digest_series(values, times, name="requests_per_hour", budget=350) in text
+    assert digest_series(values, times, name="requests_per_hour", budget=400) in text

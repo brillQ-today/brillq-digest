@@ -1,30 +1,86 @@
 <p align="center">
-  <img src="docs/banner.png" alt="brillQ Digest" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/result-dark.svg">
+    <img src="docs/result-light.svg" alt="Three months of hourly traffic with its spike, its step up and its daily rhythm written on the curve" width="100%">
+  </picture>
+</p>
+
+<h1 align="center">brillQ Digest</h1>
+
+<p align="center"><b>A 50,000-token table in under 500 tokens, with every number computed, not guessed.</b></p>
+
+<p align="center">
+  <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-C9971C?style=flat-square&labelColor=2A2F35&logo=python&logoColor=white">
+  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-C9971C?style=flat-square&labelColor=2A2F35">
+  <img alt="Tested on Linux, macOS and Windows" src="https://img.shields.io/badge/tested%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-C9971C?style=flat-square&labelColor=2A2F35">
+  <img alt="numbers: computed, not guessed" src="https://img.shields.io/badge/numbers-computed%2C%20not%20guessed-C9971C?style=flat-square&labelColor=2A2F35">
+  <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-C9971C?style=flat-square&labelColor=2A2F35"></a>
 </p>
 
 <p align="center">
-  <b>A 50,000-token table in under 500 tokens, with every number computed, not guessed.</b>
-</p>
-
-<p align="center">
-  <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
-  <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-D22128?logo=apache&logoColor=white"></a>
-  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2EA043">
-  <img alt="Tested on Linux, macOS and Windows" src="https://img.shields.io/badge/tested%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-0969DA?logo=githubactions&logoColor=white">
-  <img alt="numbers: computed, not guessed" src="https://img.shields.io/badge/numbers-computed%2C%20not%20guessed-1B9AAA">
-</p>
-
-<p align="center">
-  <a href="#-what-it-does">What it does</a> ·
   <a href="#-quick-start">Quick start</a> ·
-  <a href="#-example">Example</a> ·
+  <a href="#-every-result-is-a-picture">Pictures and reports</a> ·
+  <a href="#-side-by-side">Side by side</a> ·
   <a href="#-usage">Usage</a> ·
-  <a href="#-how-the-numbers-are-found">How the numbers are found</a>
+  <a href="#-the-brillq-family">The brillQ family</a>
 </p>
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>🧮 Computed, not guessed</b><br>Ranges, quantiles, categories, correlations and outliers, worked out in code.</td>
+    <td width="50%" valign="top"><b>📈 Reads time series</b><br>Trend, season, sudden shifts and anomalies, with the moment each one happened.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>📏 Fits your token budget</b><br>You set the size; the least important facts go first.</td>
+    <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, rows, columns or a pandas data frame. Nothing to configure.</td>
+  </tr>
+</table>
+
+## 🚀 Quick start
+
+```bash
+pip install brillq-digest
+brillq-digest demo
+```
+
 <p align="center">
-  <sub>Python library and command line tool by <a href="https://brillq.today">brillQ</a></sub>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.svg">
+    <img src="docs/demo-light.svg" alt="brillq-digest demo: the command is typed, then its real output appears" width="100%">
+  </picture>
 </p>
+
+The demo runs in about a second on built-in sample data, with no API key, no network and no configuration, and the animation shows its real output. The data is made up and generated on the spot; every number in the digests is computed from it. If the command is not found, `python -m brillq_digest demo` does the same.
+
+## 🎨 Every result is a picture
+
+`--report FILE` saves the result as a page you can send to anyone: the animated picture first, then the details in tables. It is one file that works offline, runs no scripts, loads nothing and follows the light or dark setting of the reader. A name ending in `.svg` saves the picture alone, ready for a README or a pull request.
+
+```bash
+brillq-digest table orders.csv --report orders.html
+brillq-digest demo --report demo.html
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/more-dark.svg">
+    <img src="docs/more-light.svg" alt="5,000 orders, column by column, and what the model has to read before and after." width="100%">
+  </picture>
+</p>
+
+<p align="center"><sub>5,000 orders, column by column, and what the model has to read before and after. Both pictures on this page are drawn by the tool from a real result.</sub></p>
+
+## 🆚 Side by side
+
+| | Pasting the rows | `describe()` of a data frame | brillQ Digest |
+|---|:---:|:---:|:---:|
+| Fits any table into the prompt | — | ✅ | ✅ |
+| Numbers are computed | — | ✅ | ✅ |
+| Shares of categories, dates, identifiers | the model counts | in part | ✅ |
+| Correlations and which group explains what | — | — | ✅ |
+| Trend, season, shifts and anomalies | — | — | ✅ |
+| Fits a token budget you choose | — | — | ✅ |
+| Written for a language model | — | — | ✅ |
 
 ## 💡 In plain words
 
@@ -42,19 +98,6 @@ What a digest contains:
 - 📈 **time series:** level, robust trend, seasonality, level shifts, anomalies, gaps, recent change and the shape of the curve as a dozen key points.
 
 Every number in the digest is calculated from the data. The text fits a token budget you set, dropping the least important parts first.
-
-## 🚀 Quick start
-
-<p align="center">
-  <img src="docs/demo.gif" alt="brillq-digest demo: the command is typed, then its real output appears" width="100%">
-</p>
-
-```bash
-pip install brillq-digest
-brillq-digest demo
-```
-
-That is all it takes to see it work. The demo runs in about a second on built-in sample data, with no API key, no network and no configuration, and the animation above shows its real output. The data is made up and generated on the spot; every number in the digests is computed from it. If the command is not found, `python -m brillq_digest demo` does the same.
 
 ## 🧪 Example
 
@@ -146,9 +189,26 @@ The budget is counted as four characters per token.
 - Columns with mixed types are described by their dominant type.
 - Seasonality without a time column is searched up to a period of 400 points, in series longer than 3,000 points on the latest 3,000.
 
+## 🧰 The brillQ family
+
+Ten small tools for people who build with AI agents. Each works on its own, has no dependencies and shows its result as a picture.
+
+| | |
+|---|---|
+| [brillQ Playbook](https://github.com/brillQ824/brillq-playbook) | ten skills that teach coding agents to build agent systems |
+| [brillQ Probe](https://github.com/brillQ824/brillq-probe) | an MCP server seen the way an agent sees it |
+| [brillQ Schema](https://github.com/brillQ824/brillq-schema) | one JSON Schema for every model provider |
+| **brillQ Digest** | tables and time series in a few hundred tokens |
+| [brillQ Patch](https://github.com/brillQ824/brillq-patch) | applies the patches models actually write |
+| [brillQ Flow](https://github.com/brillQ824/brillq-flow) | stops prompt injection at the tool call |
+| [brillQ Ledger](https://github.com/brillQ824/brillq-ledger) | approvals, exactly-once actions and budgets |
+| [brillQ Fuse](https://github.com/brillQ824/brillq-fuse) | a circuit breaker for runs that loop or overspend |
+| [brillQ Signal](https://github.com/brillQ824/brillq-signal) | checks agent traces against the OpenTelemetry conventions |
+| [brillQ Culprit](https://github.com/brillQ824/brillq-culprit) | finds the step that broke a failed run |
+
 ## 📄 Licence
 
-Apache License 2.0. Copyright 2026 brillQ sp. z o.o.
+Apache License 2.0. Copyright 2026 brillQ sp. z o.o. The fonts in the reports (Poppins, Caveat, JetBrains Mono) are under the SIL Open Font License 1.1.
 
 Contact: hello@brillq.today
 

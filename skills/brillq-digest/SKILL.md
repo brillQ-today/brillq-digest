@@ -23,3 +23,13 @@ Do not read thousands of raw rows. Compute a digest and reason from it.
 - Mention the data size and any missing values or duplicates that affect the answer.
 - Name anomalies and level shifts with their timestamps.
 - Say that relationships are correlations, not proof of cause.
+
+## Show the result to a person
+
+Save it as a page with a picture on top, one file that works offline, and give the person its path:
+
+```bash
+brillq-digest table orders.csv --report orders.html
+```
+
+A name ending in `.svg` saves the picture alone.

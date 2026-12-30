@@ -79,6 +79,31 @@ def _sharpen(values: Sequence[float], index: int, reach: int, span: int) -> int:
     return max(range(max(start + 1, index - reach), min(end - 1, index + reach) + 1), key=between)
 
 
+def _anomalies(values: Sequence[float], baseline: Sequence[float], near: int) -> list[tuple[int, float, int]]:
+    """Points at least five robust standard deviations away from the baseline, the farthest first. Those within
+    ``near`` points of each other are one event, told by its farthest point: its index, z-score and size."""
+    apart = [v - b for v, b in zip(values, baseline)]
+    center = quantile(sorted(apart), 0.5)
+    apart = [a - center for a in apart]
+    far = sorted(map(abs, apart))
+    # anomalies are exceptions: what nine points of ten do is usual, even when most of them hardly move
+    spread = max(1.4826 * quantile(far, 0.5), quantile(far, 0.9) / 1.645)
+    mostly_equal = spread == 0
+    if mostly_equal:
+        spread = 1.2533 * mean(far)
+    events: list[list[int]] = []
+    for i, a in enumerate(apart):
+        if spread and abs(a) >= 5 * spread:
+            if events and i - events[-1][-1] <= near:
+                events[-1].append(i)
+            else:
+                events.append([i])
+    if mostly_equal and sum(map(len, events)) > 0.05 * len(apart):
+        return []
+    strongest = [(max(event, key=lambda i: abs(apart[i])), len(event)) for event in events]
+    return sorted(((i, apart[i] / spread, size) for i, size in strongest), key=lambda e: -abs(e[1]))
+
+
 def profile_series(
     values: Sequence[Any],
     times: Sequence[Any] | None = None,
@@ -161,8 +186,8 @@ def profile_series(
     if n >= 20:
         period = out.get("season", {}).get("period")
         adjusted = list(ys)
+        positions = steps.positions if steps and step else list(range(n))
         if period:
-            positions = steps.positions if steps and step else list(range(n))
             phases: dict[int, list[float]] = {}
             for pos, y in zip(positions, ys):
                 phases.setdefault(pos % period, []).append(y)
@@ -188,27 +213,14 @@ def profile_series(
             after = _level(adjusted[idx : idx + span])
             shifts.append({"at": _label(ts[idx] if has_time else None, idx), "before": before, "after": after})
         out["shifts"] = shifts
-        window = (out.get("season", {}).get("period") or 12) + 1
-        window = max(5, min(window, 51))
-        smooth = baseline = _rolling_median(ys, window)
-        residuals = [y - b for y, b in zip(ys, baseline)]
-        res_sorted = sorted(residuals)
-        center = quantile(res_sorted, 0.5)
-        spread = 1.4826 * mad(res_sorted)
-        mostly_equal = spread == 0
-        if mostly_equal:
-            spread = 1.2533 * mean([abs(r - center) for r in residuals])
-        anomalies: list[dict[str, Any]] = []
-        if spread > 0:
-            for i, r in enumerate(residuals):
-                z = (r - center) / spread
-                if abs(z) >= 5:
-                    anomalies.append({"at": _label(ts[i] if has_time else None, i), "value": ys[i], "z": z})
-        if mostly_equal and len(anomalies) > 0.05 * n:
-            anomalies = []  # too many of them to be exceptions
-        anomalies.sort(key=lambda a: -abs(a["z"]))
-        out["anomalies"] = anomalies[:6]
-        out["anomaly_count"] = len(anomalies)
+        window = max(5, min((period or 12) + 1, 51))
+        smooth = _rolling_median(ys, window)
+        # what is usual at this hour or in this month is no anomaly; three rounds are needed to know the usual
+        judged = adjusted if period and positions[-1] >= 3 * period - 1 else ys
+        strange = _anomalies(judged, smooth if judged is ys else _rolling_median(judged, window), window // 2)
+        out["anomalies"] = [{"at": _label(ts[i] if has_time else None, i), "value": ys[i], "z": z, "points": points}
+                            for i, z, points in strange[:6]]
+        out["anomaly_count"] = len(strange)
         recent = max(5, n // 10)
         if out.get("season"):
             recent = max(recent, out["season"]["period"])

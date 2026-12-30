@@ -267,6 +267,37 @@ def test_spike_in_a_flat_series_is_an_anomaly():
     assert profile_series([7] * 50)["anomalies"] == []
 
 
+def test_a_value_that_is_usual_for_its_hour_is_no_anomaly():
+    rng = random.Random(6)
+    values = [(80 if 9 <= h % 24 < 18 else 20) + rng.gauss(0, 1) for h in range(24 * 30)]
+    assert profile_series(values)["anomalies"] == []
+    values[24 * 11 + 3] = 80.0  # usual at noon, not at three in the morning
+    [found] = profile_series(values, days(len(values), timedelta(hours=1)))["anomalies"]
+    assert found["at"] == "2024-01-12 03:00" and found["value"] == 80.0 and found["z"] > 30
+
+
+def test_neighbouring_anomalies_are_one_event():
+    rng = random.Random(7)
+    values = [100 + rng.gauss(0, 2) for _ in range(300)]
+    values[60:64], values[150], values[240] = [200, 260, 230, 190], 200.0, 20.0
+    profile = profile_series(values)
+    assert [(a["at"], a["value"], a["points"]) for a in profile["anomalies"]] == [("#61", 260, 4), ("#150", 200.0, 1), ("#240", 20.0, 1)]
+    assert profile["anomaly_count"] == 3
+    short = [100 + rng.gauss(0, 2) for _ in range(24)]
+    short[7] = short[16] = 160.0
+    assert {a["at"] for a in profile_series(short)["anomalies"]} == {"#7", "#16"}
+
+
+def test_anomalies_are_exceptions():
+    """Long quiet stretches with bursts in between: the bursts are the usual behaviour of this series."""
+    rng = random.Random(8)
+    values = [rng.expovariate(1 / 30) if rng.random() < 0.17 else rng.gauss(0, 0.01) for _ in range(3000)]
+    bursts = sum(v > 1 for v in values)
+    values[1500] = 900.0
+    profile = profile_series(values)
+    assert profile["anomalies"][0]["at"] == "#1500" and profile["anomaly_count"] < bursts / 5
+
+
 def test_level_shift_states_the_real_levels():
     rng = random.Random(3)
     flat = profile_series([1000] * 120 + [5000] * 80)["shifts"]

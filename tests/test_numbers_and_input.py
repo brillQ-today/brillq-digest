@@ -337,6 +337,15 @@ def test_level_shift_states_the_real_levels():
     assert shift["at"] == "#140"
 
 
+def test_a_small_shift_that_lasts_is_told():
+    """Two standard deviations: hidden in the noise of a few points, plain in the mean of many."""
+    rng = random.Random(15)
+    values = [100 + rng.gauss(0, 5) + (10 if i >= 2400 else 0) for i in range(4000)]
+    [shift] = profile_series(values)["shifts"]
+    assert abs(int(shift["at"][1:]) - 2400) <= 20
+    assert shift["before"] == pytest.approx(100, abs=1) and shift["after"] == pytest.approx(110, abs=1)
+
+
 def test_level_shift_in_the_middle_of_a_daily_rhythm():
     """Half of the cycles lie below the step and half above it, and the step comes in the middle of a day."""
     rng = random.Random(21)

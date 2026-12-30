@@ -223,7 +223,7 @@ def profile_series(
         center0 = quantile(adj_sorted, 0.5)
         scale0 = 1.4826 * mad(adj_sorted) or std(adjusted) or 1.0
         clipped = [min(max(v, center0 - 4 * scale0), center0 + 4 * scale0) for v in adjusted]
-        width = max(10, period or 0)
+        width = max(10, period or 0, n // 20)  # a lasting shift shows in many points, above all when it is small
         work, factor = clipped, 1
         if n > 4000:
             factor = math.ceil(n / 2000)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left, bisect_right, insort
 from collections import Counter
 from collections.abc import Sequence
 from functools import cache
@@ -248,11 +248,13 @@ def level_shifts(values: Sequence[float], window: int, max_shifts: int = 3,
     n = len(values)
     if n < 4 * window or window < 2:
         return []
-    scores = []
-    for i in range(window, n - window + 1):
-        before = sorted(values[i - window : i])
-        after = sorted(values[i : i + window])
-        scores.append(quantile(after, 0.5) - quantile(before, 0.5))
+    inside = sorted(values[:window])
+    medians = [quantile(inside, 0.5)]  # of the window that starts at each point
+    for i in range(window, n):
+        del inside[bisect_left(inside, values[i - window])]
+        insort(inside, values[i])
+        medians.append(quantile(inside, 0.5))
+    scores = [after - before for before, after in zip(medians, medians[window:])]
     ordered = sorted(scores)
     center = quantile(ordered, 0.5)
     scale = max((abs(v) for v in values), default=1.0) or 1.0

@@ -4,7 +4,7 @@ brillQ Digest turns a table into text that goes into a prompt. A security proble
 
 ## Report a vulnerability
 
-Please do not open a public issue for it. Write to [hello@brillq.today](mailto:hello@brillq.today?subject=Security%20of%20brillq-digest), or use **Report a vulnerability** on the [security page](https://github.com/brillQ824/brillq-digest/security) where GitHub shows that button.
+Please do not open a public issue for it. Write to [hello@brillq.today](mailto:hello@brillq.today?subject=Security%20of%20brillq-digest), or use **Report a vulnerability** on the [security page](https://github.com/brillQ-today/brillq-digest/security) where GitHub shows that button.
 
 A good report names the commit or version you used, the smallest input that shows the problem (made-up data, please), what happens, and what an attacker gains by it.
 
@@ -35,11 +35,11 @@ In every brillQ library also: a report page that runs a script or loads somethin
 
 ## Known limits
 
-These follow from how the library works. They are not vulnerabilities, and the [README](README.md) has more of them; ideas for narrowing them are welcome as ordinary [issues](https://github.com/brillQ824/brillq-digest/issues).
+These follow from how the library works. They are not vulnerabilities, and the [README](README.md) has more of them; ideas for narrowing them are welcome as ordinary [issues](https://github.com/brillQ-today/brillq-digest/issues).
 
 - **A digest quotes the data**: column names, frequent values, extremes and example rows. Names, addresses and keys in the table end up in it, and so in the prompt. Leave such columns out before.
 - **Text in cells comes from whoever wrote the table.** An instruction hidden in a cell can be among the values that are quoted, so give the digest no more trust than the table.
 
 ## Where the code comes from
 
-Install brillQ Digest from [this repository](https://github.com/brillQ824/brillq-digest). A package called `brillq-digest` in a place that this repository does not link to is not ours.
+Install brillQ Digest from [this repository](https://github.com/brillQ-today/brillq-digest). A package called `brillq-digest` in a place that this repository does not link to is not ours.

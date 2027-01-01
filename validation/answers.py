@@ -39,6 +39,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 STORED = HERE / "answers.csv"
+NOT_ASKED = "(not asked)"
 SOURCES: dict[str, dict[str, Any]] = {
     "dabench": {
         "name": "InfiAgent-DABench (Hu et al., arXiv 2401.05507)", "url": "https://github.com/InfiAgent/InfiAgent",
@@ -211,7 +212,7 @@ def ask(model: str, chosen: Sequence[Question], views: Sequence[str], cache: Pat
             for question in chosen:
                 if question.set == kind:
                     together[question.source].append((question, shown(view, question)))
-            workers = 2 if view == "rows 8000" else 4
+            workers = 1 if view == "rows 8000" else 4  # the questions at work share the memory of the server
             slots: SimpleQueue[int] = SimpleQueue()
             for slot in range(workers):
                 slots.put(slot)
@@ -263,7 +264,7 @@ def collect(folder: Path) -> None:
         out.writerow(["set", "id", "view", "tokens", *models])
         for kind, number, view in sorted(table, key=lambda key: (order[key[0], VIEWS[key[0]][0]], hashed(key[1]), order[key[0], key[2]])):
             cells = table[kind, number, view]
-            out.writerow([kind, number, view, cells["tokens"], *(cells[model] for model in models)])
+            out.writerow([kind, number, view, cells["tokens"], *(cells.get(model, NOT_ASKED) for model in models)])
     print(f"{len(rows)} answers of {len(models)} models, {sum(not row['complete'] for row in rows)} of them cut off")
 
 

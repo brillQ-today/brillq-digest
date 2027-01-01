@@ -1,6 +1,8 @@
 """The rules that score the answers of models in validation/answers.py."""
 
+import json
 import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -45,3 +47,19 @@ def test_every_part_of_an_answer_counts_and_the_last_value_holds(answers):
     cell = answers["Question"]("cells", "2", "b.csv", None, "", "Zoë (singer)")
     assert right(cell, "zoe") and right(cell, "“Zoë”") and not right(cell, "Zoo")
     assert not right(answers["Question"]("cells", "3", "b.csv", None, "", "1973"), "1974")
+
+
+def test_replies_are_put_together_before_all_of_them_are_there(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(FILE.parent))
+    monkeypatch.delitem(sys.modules, "open_models", raising=False)
+    answers = runpy.run_path(str(FILE), run_name="answers")
+    answers["collect"].__globals__["STORED"] = tmp_path / "answers.csv"
+    row = {"set": "cells", "view": "rows", "id": "7", "shown": 12, "complete": True}
+    first, second = list(__import__("open_models").MODELS)[:2]
+    (tmp_path / "a.jsonl").write_text("".join(json.dumps(line) + "\n" for line in (
+        {**row, "model": first, "text": "Answer: 4"}, {**row, "model": second, "text": "Answer: 5"}, {**row, "model": first, "text": "4", "id": "8"})))
+    answers["collect"](tmp_path)
+    lines = (tmp_path / "answers.csv").read_text().splitlines()
+    assert lines[0] == f"set,id,view,tokens,{first},{second}"
+    assert sorted(lines[1:]) == ["cells,7,rows,12,4,5", "cells,8,rows,12,4,(not asked)"]
+    assert "3 answers of 2 models, 0 of them cut off" in capsys.readouterr().out

@@ -110,9 +110,12 @@ class Server:
         request = {"messages": messages, "max_tokens": limit, "temperature": temperature, "seed": seed, "cache_prompt": True,
                    "id_slot": slot, **MODELS[self.model]["options"]}
         began = time.monotonic()
-        with urllib.request.urlopen(urllib.request.Request(
-                f"{self.address}/v1/chat/completions", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=3600) as answer:
-            reply = json.load(answer)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(
+                    f"{self.address}/v1/chat/completions", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=3600) as answer:
+                reply = json.load(answer)
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(f"{self.model} gave no answer: {error.read().decode(errors='replace')[:300]}") from error
         choice, usage = reply["choices"][0], reply["usage"]
         return {"text": choice["message"].get("content") or "", "complete": choice["finish_reason"] == "stop",
                 "read": usage["prompt_tokens"], "written": usage["completion_tokens"], "seconds": round(time.monotonic() - began, 1)}

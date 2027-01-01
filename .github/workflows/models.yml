@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 355
     strategy:
       fail-fast: false
+      max-parallel: 14  # leaves machines for the tests of all repositories
       matrix:
         model: ${{ fromJSON(inputs.models) }}
         part: ${{ fromJSON(inputs.parts) }}
@@ -46,7 +47,9 @@ jobs:
           MODEL: ${{ matrix.model }}
           PART: ${{ matrix.part }}
           HALF: ${{ inputs.half }}
-        run: python validation/answers.py ask --model "$MODEL" --part "$PART" --half "$HALF" --out answers
+        run: |
+          python validation/answers.py ask --model "$MODEL" --part "$PART" --half "$HALF" --out answers 2> errors.txt ||
+            { cat errors.txt; echo "::error::$(tail -n 1 errors.txt)"; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

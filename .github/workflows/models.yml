@@ -2,7 +2,7 @@ name: Answers of models
 
 # Asks open models the public questions of validation/answers.py. That takes hours, so it is started by hand, with
 # many machines side by side. The result is the file answers.csv, which is stored in the repository and scored by
-# validation/run.py after every change of the code.
+# validation/run.py after every change of the code. The replies word for word are kept on the branch "answers".
 on:
   workflow_dispatch:
     inputs:
@@ -16,12 +16,16 @@ on:
         description: Which half of the tables the questions are about
         type: choice
         options: [all, development, held_out]
+      earlier:
+        description: Number of an earlier run, to put its replies together. Nothing is asked then.
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   ask:
+    if: inputs.earlier == ''
     name: ${{ matrix.model }} ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
@@ -52,8 +56,12 @@ jobs:
   collect:
     name: One table of all answers
     needs: ask
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -64,6 +72,8 @@ jobs:
           pattern: replies-*
           merge-multiple: true
           path: replies
+          run-id: ${{ inputs.earlier || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Collect
         run: python validation/answers.py collect replies
       - uses: actions/upload-artifact@v7
@@ -72,3 +82,31 @@ jobs:
           path: |
             validation/answers.csv
             replies
+
+  # Only this job may write, only to the branch "answers", and it runs no code of the repository.
+  store:
+    name: Keep them on the branch "answers"
+    needs: collect
+    if: ${{ !cancelled() && needs.collect.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: answers
+          path: page
+      - name: Push
+        env:
+          TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.earlier || github.run_id }}
+        run: |
+          cd page
+          printf '# Answers of models\n\nWhat open models replied to the questions of validation/answers.py, word for word (replies/), and the answers alone (validation/answers.csv). From [this run](%s/%s/actions/runs/%s).\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" > README.md
+          git init --quiet --initial-branch=answers
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit --quiet --message "Answers from run $RUN"
+          git push --quiet --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" answers

@@ -72,6 +72,7 @@ class Question:
     data: Any
     text: str
     answer: Any
+    level: str = ""  # how hard it is, in the words of its authors
 
 
 def hashed(name: str) -> int:
@@ -85,7 +86,7 @@ def table_questions(folder: Path) -> Iterator[Question]:
     right = {row["id"]: dict(row["common_answers"]) for row in map(json.loads, _lines(data / "da-dev-labels.jsonl"))}
     for row in map(json.loads, _lines(data / "da-dev-questions.jsonl")):
         text = f"Question: {row['question']}\nConstraints: {row['constraints']}\nAnswer format: {row['format']}"
-        yield Question("tables", str(row["id"]), row["file_name"], data / "da-dev-tables" / row["file_name"], text, right[row["id"]])
+        yield Question("tables", str(row["id"]), row["file_name"], data / "da-dev-tables" / row["file_name"], text, right[row["id"]], row["level"])
 
 
 def series_questions(folder: Path) -> Iterator[Question]:
@@ -145,11 +146,16 @@ def _encoder() -> Any:
     return openai.o200k_base()
 
 
+def tokens(text: str) -> int:
+    """The tokens of a text in o200k_base, the vocabulary of GPT-4o."""
+    return int(_encoder().count(text))
+
+
 def _fitting(lines: Sequence[str], room: int) -> list[str]:
     """The first lines, as many as the room in tokens of GPT-4o can hold."""
     kept, used = list[str](), 0
     for line in lines:
-        used += _encoder().count(line + "\n")
+        used += tokens(line + "\n")
         if used > room:
             break
         kept.append(line)
@@ -223,7 +229,7 @@ def ask(model: str, chosen: Sequence[Question], views: Sequence[str], cache: Pat
                     user = f"{data}\n\n{question.text}\n\n{ENDINGS[question.set]}"
                     reply = server.ask([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], limit=1000, slot=slot)
                     rows.append({"model": model, "set": question.set, "view": view, "id": question.id,
-                                 "shown": _encoder().count(data)} | reply)
+                                 "shown": tokens(data)} | reply)
                 slots.put(slot)
                 return rows
 

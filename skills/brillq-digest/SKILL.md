@@ -7,7 +7,7 @@ compatibility: Requires Python 3.10+ and the brillq-digest package (pip install 
 
 # Reading data through a digest
 
-Do not read thousands of raw rows. Compute a digest and reason from it.
+Do not read thousands of raw rows. Compute a digest and reason from it. A table of a few dozen rows can be read as it is: a digest leaves single cells out.
 
 ## Steps
 

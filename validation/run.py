@@ -3,7 +3,7 @@
     python validation/run.py            download, measure, print the tables, write results.json
     python validation/run.py --check    measure again and exit 1 when a figure differs from results.json
 
-Five questions:
+Six questions:
 
 1. Figures. Every figure in the printed text is read and computed again from the file with pandas, NumPy, SciPy
    and statsmodels (``figures.py``). Also: how near the estimate of the tokens comes to a real tokenizer (o200k_base),
@@ -24,6 +24,9 @@ Five questions:
 5. Seasonality. Series with a known calendar rhythm: M4 hourly (day or week), monthly and quarterly R series whose
    seasonal strength is at least 0.64 (the limit used by the R package forecast). Yearly M4 series have no calendar
    rhythm, so any claim there is false. Baseline: the highest peak of the autocorrelation without the linear trend.
+6. Answers of models. Five open models have answered public questions about data, each with several views of it
+   (``answers.py``, which takes hours). Their answers are stored and scored here: how many are right with a digest, with
+   the rows themselves in as many tokens, and with other views.
 
 Files and series are split in half by a hash of their name, so that rules can be corrected on one half and measured
 on the other. Findings are read from the printed text, and settings are the default ones where nothing else is said.
@@ -54,6 +57,7 @@ import answers
 import notations
 import numpy as np
 from figures import AT, NUMBER, Figure, series_figures, table_figures
+from open_models import ENGINE, MODELS
 from rs_bpe.bpe import openai
 from scipy import signal, stats
 from statsmodels.tsa.seasonal import STL
@@ -570,14 +574,73 @@ def part_calendar(folders: dict[str, Path]) -> dict[str, Any]:
                                               for n, v in yearly.items() if len(v) >= 16))
 
 
+def views_compared(right: np.ndarray, sources: Sequence[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """For every view (a column) the share of right answers, and how far the first view is ahead of each of the others.
+    The intervals come from drawing the tables 10,000 times anew, because questions about one table are alike."""
+    names = sorted(set(sources))
+    drawn = np.random.default_rng(1).multinomial(len(names), [1 / len(names)] * len(names), size=10000)
+    weight = drawn @ np.array([[float(source == name) for source in sources] for name in names])
+    shares = weight @ right / weight.sum(axis=1, keepdims=True)
+
+    def told(key: str, value: float, draws: np.ndarray) -> dict[str, Any]:
+        return {key: round(float(value), 4), "ci95": [round(float(v), 4) for v in np.quantile(draws, [0.025, 0.975])]}
+
+    own = right.mean(axis=0)
+    return ([told("share", own[at], shares[:, at]) for at in range(len(own))],
+            [told("ahead", own[0] - own[at], shares[:, 0] - shares[:, at]) for at in range(1, len(own))])
+
+
+def part_answers(folders: dict[str, Path]) -> dict[str, Any]:
+    """The stored answers of open models to the questions about the held-out half of the tables. Every model counts as
+    much as every other, and a reply without an answer is wrong."""
+    asked = {(q.set, q.id): q for q in answers.questions(lambda key: folders[key]) if half(q.source) == "held_out"}
+    with open(answers.STORED, encoding="utf-8", newline="") as file:
+        rows = {(row["set"], row["id"], row["view"]): row for row in csv.DictReader(file)}
+    models = [model for model in MODELS if model in next(iter(rows.values()))]
+    found: dict[str, Any] = {"answering_models": {"engine": f"{ENGINE['name']} {ENGINE['version']}"} | {
+        model: {key: MODELS[model][key] for key in ("name", "maker", "licence", "repository", "sha256")} for model in models}}
+    for kind, views in answers.VIEWS.items():
+        chosen = [q for q in asked.values() if q.set == kind]
+        given = [[rows[kind, q.id, view] for view in views] for q in chosen]
+        if any(row[model] == answers.NOT_ASKED for of_question in given for row in of_question for model in models):
+            raise ValueError("answers.csv is not complete")
+        sources = [q.source for q in chosen]
+        part: dict[str, Any] = {"questions": len(chosen), "tables" if kind != "series" else "templates": len(set(sources)), "views": {}, "the_digest_is_ahead_of": {}}
+        rules = {"": answers.same} | ({"by_the_rule_of_the_authors": answers.same_to_the_authors} if kind == "tables" else {})
+        for name, rule in rules.items():
+            right = np.array([[[answers.is_right(q, row[model], rule) for model in models] for row in of_question]
+                              for q, of_question in zip(chosen, given, strict=True)], dtype=float)
+            shares, ahead = views_compared(right.mean(axis=2), sources)
+            single = [views_compared(right[:, :, at], sources) for at in range(len(models))]
+            told = {"views": {view: shares[at] | {"models": {model: single[m][0][at]["share"] for m, model in enumerate(models)}} for at, view in enumerate(views)},
+                    "the_digest_is_ahead_of": {view: ahead[at] | {"models": {model: single[m][1][at] for m, model in enumerate(models)}} for at, view in enumerate(views[1:])}}
+            part |= {name: told} if name else told
+        for at, view in enumerate(views):
+            part["views"][view]["tokens_shown"] = round(sum(int(of_question[at]["tokens"]) for of_question in given) / len(given))
+        read = [(q, view, int(of_question[at]["tokens"])) for q, of_question in zip(chosen, given, strict=True) for at, view in enumerate(views) if view.startswith("digest")]
+        part["digests_read"] = len(read)
+        part["of_these_this_version_writes_otherwise"] = sum(answers.tokens(answers.shown(view, q)) != tokens for q, view, tokens in sorted(read, key=lambda one: (one[0].source, one[1])))
+        if kind == "series":  # every question comes with its options, one on a line
+            part["right_by_guessing"] = round(sum(1 / q.text.count("\n") for q in chosen) / len(chosen), 4)
+        if kind == "tables":
+            right = np.array([[sum(answers.is_right(q, row[model]) for model in models) / len(models) for row in of_question]
+                              for q, of_question in zip(chosen, given, strict=True)])
+            part["by_difficulty"] = {level: {"questions": int(those.sum()), "share": {view: round(float(right[those, at].mean()), 4) for at, view in enumerate(views)}}
+                                     for level in ("easy", "medium", "hard") for those in [np.array([q.level == level for q in chosen])]}
+            part["questions_about_a_table_that_fits_into_8000_tokens"] = sum("more rows are not shown" not in answers.shown("rows 8000", q) for q in chosen)
+        found[f"answers_about_{kind}"] = part
+    return found
+
+
 # --- output ----------------------------------------------------------------------------------------------
 
 TASKS: dict[str, Callable[[dict[str, Path]], dict[str, Any]]] = {
     "hourly": part_hourly, "series": part_series, "tables": part_tables, "anomalies": part_anomalies, "calendar": part_calendar,
-    "notations": part_notations, "changes": part_changes, "made": part_made}
+    "notations": part_notations, "changes": part_changes, "made": part_made, "answers": part_answers}
 ORDER = ("figures_in_tables", "figures_in_series", "tokens_of_tables", "tokens_of_series", "numbers_in_other_notations", "changes_marked_by_people",
          "changes_in_made_series", "anomalies",
-         "seasonality_hourly", "seasonality_monthly", "seasonality_quarterly", "seasonality_yearly", "seasonality_r_series")
+         "seasonality_hourly", "seasonality_monthly", "seasonality_quarterly", "seasonality_yearly", "seasonality_r_series",
+         "answering_models", "answers_about_tables", "answers_about_series", "answers_about_cells")
 
 
 def measure(cache: Path, parts: Sequence[str], jobs: int) -> dict[str, Any]:
@@ -652,6 +715,27 @@ def show(results: dict[str, Any]) -> Iterator[str]:
                        + (f" right {cell(m['right_period']):<22}" if "right_period" in m else "") + (f" day {cell(m['day'])}" if "day" in m else ""))
 
 
+def show_answers(results: dict[str, Any]) -> Iterator[str]:
+    for kind in answers.VIEWS:
+        if part := results.get(f"answers_about_{kind}"):
+            models = list(next(iter(part["views"].values()))["models"])
+            yield f"\nAnswers about {kind}: {part['questions']} questions; right answers in percent, and how far the digest is ahead\n  {'':<14}{'all models':<20}" + "".join(f"{model:<17}" for model in models)
+            for title, told in (("", part), ("by the rule of the authors", part.get("by_the_rule_of_the_authors"))):
+                if title and told:
+                    yield f"  {title}"
+                for view, own in told["views"].items() if told else ():
+                    yield f"  {view:<14}{_percent(own, 'share'):<20}" + "".join(f"{100 * own['models'][model]:<17.1f}" for model in models)
+                for view, own in told["the_digest_is_ahead_of"].items() if told else ():
+                    yield f"    ahead of {view:<14}{_percent(own, 'ahead'):<20}" + "".join(f"{_percent(own['models'][model], 'ahead'):<17}" for model in models)
+            yield f"  {part['digests_read']} digests read by the models, {part['of_these_this_version_writes_otherwise']} of them with another number of tokens today"
+            for level, own in part.get("by_difficulty", {}).items():
+                yield f"  {own['questions']} {level} ones: " + ", ".join(f"{view} {value:.1%}" for view, value in own["share"].items())
+
+
+def _percent(own: dict[str, Any], key: str) -> str:
+    return f"{100 * own[key]:.1f} [{100 * own['ci95'][0]:.0f}, {100 * own['ci95'][1]:.0f}]"
+
+
 def differences(stored: Any, measured: Any, path: str = "") -> list[str]:
     if isinstance(stored, dict) and isinstance(measured, dict):
         return [line for key in sorted({*stored, *measured}, key=str)
@@ -668,7 +752,7 @@ def main() -> int:
     args = parser.parse_args()
     started = time.monotonic()
     results = json.loads(json.dumps(measure(args.cache, [args.only] if args.only else list(TASKS), args.jobs)))
-    print("\n".join(show(results)))
+    print("\n".join([*show(results), *show_answers(results)]))
     print(f"\n{time.monotonic() - started:.0f} seconds")
     target = HERE / "results.json"
     if args.only:

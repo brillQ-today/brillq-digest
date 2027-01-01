@@ -50,6 +50,8 @@ HOURLY, YEARLY = (RESULTS[f"seasonality_{kind}"]["held_out"] for kind in ("hourl
 MARKS = RESULTS["anomalies"]["held_out"]
 CHANGES = RESULTS["changes_marked_by_people"]["held_out"]
 SMALL = RESULTS["changes_in_made_series"]["300 points, correlation of neighbours 0.3, a jump of 1 standard deviations"]["normal"]
+ASKED = RESULTS["answers_about_tables"]
+MODELS = {5: "five"}[len(RESULTS["answering_models"]) - 1]  # the engine stands there too
 DIGEST, PEAK, RULE = "brillQ Digest", "highest autocorrelation peak", "3 standard deviations, six strongest events"
 NONE = "no change points at all"
 OTHERS = [name for name in CHANGES["scores"] if DIGEST not in name and name != NONE]  # the algorithms of the data's authors
@@ -58,6 +60,12 @@ BEST = max(OTHERS, key=lambda name: CHANGES["scores"][name]["f1"])
 
 def counted(cases: dict[str, float]) -> tuple[float, float, float]:
     return share(int(cases["hits"]), int(cases["n"]))
+
+
+def answered(view: str) -> tuple[float, float, float]:
+    """The right answers with this view of the data, in percent, with the interval from drawing the tables anew."""
+    told = ASKED["views"][view]
+    return 100 * told["share"], 100 * told["ci95"][0], 100 * told["ci95"][1]
 
 
 def scored(name: str) -> tuple[float, float, float]:
@@ -69,6 +77,12 @@ def scored(name: str) -> tuple[float, float, float]:
 GROUPS = [
     Group("Figures that are right", f"checked with pandas, SciPy and statsmodels, for {FIGURES['tables']} public tables", [
         Bar(DIGEST, *share(FIGURES["agree"], FIGURES["figures"])),
+    ]),
+    Group("Right answers of AI models", f"{ASKED['questions']} questions about {ASKED['tables']} tables, put to {MODELS} open models", [
+        Bar("with the digest, 800 tokens", *answered("digest 800")),
+        Bar("with describe() of pandas, 800 tokens", *answered("describe 800"), own=False),
+        Bar("with the first rows, 800 tokens", *answered("rows 800"), own=False),
+        Bar("with the first rows, 8,000 tokens", *answered("rows 8000"), own=False),
     ]),
     Group(f"Numbers as {PLACES} places of Europe write them", f"{NOTATIONS['columns']:,} columns of {NOTATIONS['tables']} tables", [
         Bar("read as the same numbers", 100 * NOTATIONS["right"] / NOTATIONS["readings"], *(100 * edge for edge in NOTATIONS["right_ci95"])),
@@ -95,10 +109,11 @@ GROUPS = [
 ]
 MARKED = f"{FIGURES['agree']:,} of {FIGURES['figures']:,} figures"
 VERDICT = f"{MARKED} about public tables are right."
-WHOSE = "Tables from seaborn, Vega and R packages, series from M4, Numenta and the Turing Institute, marks made by other people."
+WHOSE = "The tables, the series, the marks in them and the questions with their right answers were made by other people."
 WEAK = "Mostly missed:"
-MISSED = f"steps no larger than the usual spread of the values. In made-up series 1 in {round(1 / SMALL['share'])} is told."
-SOURCE = "Reference: pandas, SciPy, statsmodels, the Unicode CLDR and the marks. Measured by brillQ."
+MISSED = f"single cells, which need the table itself, and steps no larger than the usual spread of the values (1 in {round(1 / SMALL['share'])} is told)."
+SOURCE = ("Data: seaborn, Vega, R packages, InfiAgent-DABench, M4, Numenta and the Turing Institute. Reference: pandas, SciPy, statsmodels, the Unicode CLDR, "
+          "the marks and the answers. Measured by brillQ.")
 
 
 def _bar(stage: Stage, bar: Bar, left: float, full: float, y: float, at: float) -> None:

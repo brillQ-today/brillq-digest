@@ -1,6 +1,6 @@
 # Measured on other people's data
 
-The tables, the series and the marks in them come from the people named below. The figures are checked with pandas, NumPy, SciPy and statsmodels, and the rules by which a country writes its numbers come from the Unicode CLDR. brillQ ran the measurement. `run.py` repeats it.
+The tables, the series, the marks in them and the questions with their right answers come from the people named below. The figures are checked with pandas, NumPy, SciPy and statsmodels, and the rules by which a country writes its numbers come from the Unicode CLDR. brillQ ran the measurement. `run.py` repeats it.
 
 ## What was asked
 
@@ -8,6 +8,7 @@ The tables, the series and the marks in them come from the people named below. T
 2. Are the same numbers read when they are written as in other countries, and does Digest say so when a column can mean two things?
 3. Does Digest name the right rhythm, and none where there is none?
 4. Does it tell the unusual stretches and the lasting changes that people marked?
+5. Do AI models answer questions about data better with a digest than with the data itself in as many tokens?
 
 ## Whose data and tools
 
@@ -19,6 +20,10 @@ The tables, the series and the marks in them come from the people named below. T
 | [M4 competition](https://github.com/Mcompetitions/M4-methods) | 414 hourly series, and a fortieth of the yearly ones, drawn by a hash | commit `6c1067e` | none stated |
 | [Numenta Anomaly Benchmark](https://github.com/numenta/NAB) ([Lavin and Ahmad, 2015](https://arxiv.org/abs/1510.03336)) | 58 series with 116 marked windows | commit `ea702d7` | MIT |
 | [Turing Change Point Dataset](https://github.com/alan-turing-institute/TCPD) ([van den Burg and Williams, 2020](https://arxiv.org/abs/2003.06222)) | 25 series, each marked by five people, and the results of the authors for 13 algorithms and for naming no change at all | commit `86aa8eb` | MIT |
+| [InfiAgent-DABench](https://github.com/InfiAgent/InfiAgent) ([Hu et al., 2024](https://arxiv.org/abs/2401.05507)) | 133 questions of analysis about 27 CSV files, with their answers | commit `3d6c4a7` | Apache 2.0 |
+| [TimeSeriesExam](https://github.com/moment-timeseries-foundation-model/TimeSeriesExam) ([Cai et al., 2024](https://arxiv.org/abs/2410.14752)) | 141 questions about time series, each with two to four options | commit `384cf50` | MIT |
+| [WikiTableQuestions](https://github.com/ppasupat/WikiTableQuestions) ([Pasupat and Liang, 2015](https://arxiv.org/abs/1508.00305)) | 75 questions about single cells of tables from Wikipedia, with their answers | commit `7d455a5` | CC BY-SA 4.0 |
+| Gemma 4 E4B, gpt-oss 20B, Granite 4.2 8B, Ministral 3 8B, Qwen 3.5 9B | the models that answered, compressed to about four bits per weight, run with [llama.cpp](https://github.com/ggml-org/llama.cpp) `b13876` (MIT) | hashes in `open_models.py` | Apache 2.0 |
 | pandas, NumPy, SciPy, statsmodels | every printed figure, computed a second time | 3.1.2, 2.6.0, 1.18.1, 0.15.0 | BSD 3-Clause |
 | [Babel](https://github.com/python-babel/babel) with the [Unicode CLDR](https://cldr.unicode.org/) | how numbers, amounts in euros and percentages are written in 19 places of Europe | 2.19.0 | BSD 3-Clause, Unicode licence |
 | [rs-bpe](https://pypi.org/project/rs-bpe/) | the tokens of a text in o200k_base, the vocabulary of GPT-4o and GPT-5 | 0.1.0 | MIT |
@@ -30,6 +35,7 @@ The tables, the series and the marks in them come from the people named below. T
 - **Rhythm.** Hourly series should repeat every day or week, monthly ones every 12 points, quarterly ones every 4. The monthly and quarterly series are those with a clear season (a strength of at least 0.64, the limit of the R package forecast). Yearly series have no calendar rhythm, so any claim is false. The simple rule for comparison takes the highest peak of the autocorrelation.
 - **Unusual stretches.** A marked window is found when a listed anomaly lies in it. Digest lists at most six events per series, so the simple rules are held to six as well.
 - **Lasting changes** are scored with F1 and covering, as the authors of the dataset define them. A change within 5 points of a mark counts as found. Made-up series, 200 of each kind, tell how often chance alone is taken for a change.
+- **Answers of models.** Each of the five models read every question with every view of the data once, at temperature 0, and had 1,000 tokens to reply (`answers.py`). An answer is right when it says the same, or the same number: half a percent is allowed, because a digest shows four digits, but a whole number of up to four digits has to be exact. A question with several parts is right when all of them are. A reply without an answer is wrong. The measures, the views and this rule were fixed beforehand, and the wording of the questions to the models was chosen on the other half. The intervals come from drawing the tables 10,000 times anew. The answers are stored (`answers.csv`). The 482 digests that the models read are those that this version writes; `run.py` checks it by their number of tokens.
 - **Two halves.** A hash of the name splits files and series. One half served to find mistakes in the library and to set its rules. The other was kept aside, and the tables below show it where nothing else is said. Figures have a right answer, so differences were followed up in all files.
 - Digest runs with its default settings where nothing else is said. Ranges in brackets are 95% intervals: Wilson's for shares, and for notations and scores the tables or series drawn anew 4,000 times.
 
@@ -131,8 +137,53 @@ On these series Digest does as well as a simple rule, and no better.
 | A jump of two in 100 points | 14.5% | 34.5% | 53.5% |
 | A jump of three in 100 points | 62.0% | 86.0% | 94.0% |
 
+### Answers of AI models
+
+The share of right answers of Gemma 4 E4B, gpt-oss 20B, Granite 4.2 8B, Ministral 3 8B and Qwen 3.5 9B. They ran no code and had nothing but what they were shown.
+
+**133 questions of analysis about 27 tables**
+
+| Shown to the model | Tokens | Mean of the five | Gemma 4 E4B | gpt-oss 20B | Granite 4.2 8B | Ministral 3 8B | Qwen 3.5 9B |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **a digest, at most 800 tokens** | 696 | **37.7%** (30.4-47.6) | 35.3 | 40.6 | 35.3 | 38.4 | 39.1 |
+| a digest, at most 200 | 172 | 21.8% (16.6-27.0) | 21.8 | 22.6 | 20.3 | 23.3 | 21.1 |
+| `describe()` of pandas, at most 800 | 559 | 29.9% (23.9-37.8) | 28.6 | 33.8 | 30.1 | 30.1 | 27.1 |
+| the first rows, at most 800 | 781 | 15.2% (10.8-19.8) | 15.0 | 14.3 | 12.8 | 18.1 | 15.8 |
+| the first rows, at most 8,000 | 7,198 | 14.6% (10.4-18.9) | 12.0 | 18.8 | 14.3 | 15.8 | 12.0 |
+| nothing | 6 | 12.0% (7.8-16.7) | 9.0 | 14.3 | 14.3 | 12.0 | 10.5 |
+
+- **In as many tokens a digest is worth more than rows.** It is ahead of the first rows by 22.6 points (16.2 to 30.8), with every model by at least 20.3. Ten times as many tokens of rows do not help: the digest stays ahead by 23.2 points (16.2 to 32.3). 23 of the questions are about tables that fit into 8,000 tokens as a whole.
+- **`describe()` comes closer.** The digest is ahead by 7.8 points (2.8 to 13.5). By the rule of the authors, who want every decimal that a question asks for, it is 30.8% against 27.8%, and 3.0 points (−3.3 to 8.1) are no certain lead. The first rows reach 14.3% by that rule.
+- **Most questions stay open.** They ask for the result of a calculation with all rows, such as a test or a regression, and no short text holds them all. The authors sorted the questions by difficulty (this table was added when the figures were known):
+
+| Difficulty | Questions | Digest, 800 tokens | `describe()`, 800 | First rows, 800 | First rows, 8,000 |
+|---|---:|---:|---:|---:|---:|
+| easy | 39 | **69.2** | 68.7 | 23.6 | 21.5 |
+| medium | 47 | **33.6** | 13.6 | 17.4 | 16.6 |
+| hard | 47 | **15.7** | 14.0 | 6.0 | 6.8 |
+
+**141 questions about time series, with a choice of answers**
+
+| Shown to the model | Tokens | Mean of the five | Gemma 4 E4B | gpt-oss 20B | Granite 4.2 8B | Ministral 3 8B | Qwen 3.5 9B |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **a digest, at most 400 tokens** | 284 | **50.1%** (42.6-57.4) | 48.9 | 48.2 | 48.9 | 47.5 | 56.7 |
+| every value | 934 | 52.8% (46.4-59.3) | 52.5 | 60.3 | 47.5 | 47.5 | 56.0 |
+| nothing | 6 | 39.7% (34.8-44.6) | 31.2 | 44.0 | 40.4 | 39.7 | 43.3 |
+
+A digest of 400 tokens does about as well as all the values in 3.3 times as many tokens: the difference is −2.7 points (−8.2 to 2.9). Both help these models little: guessing among the options gives 40.0%.
+
+**75 questions about single cells of 63 small tables**
+
+| Shown to the model | Tokens | Mean of the five | Gemma 4 E4B | gpt-oss 20B | Granite 4.2 8B | Ministral 3 8B | Qwen 3.5 9B |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **a digest, at most 800 tokens** | 486 | **38.9%** (30.7-47.5) | 36.0 | 42.7 | 30.7 | 49.3 | 36.0 |
+| the whole table | 534 | 59.5% (50.8-68.1) | 54.7 | 62.7 | 58.7 | 61.3 | 60.0 |
+
+Here the digest has to lose, because it leaves cells out: −20.5 points (−31.4 to −9.6). A table that fits into the prompt is better shown as it is.
+
 ## What it misses
 
+- **Single cells.** A digest tells what a table is like, not what stands in it. See the last table above.
 - **Small steps.** A jump as large as the usual spread of the values is told in 20.5% of the made-up series of 300 points.
 - **Series that wander.** A price or a level that drifts has stretches that look like lasting changes. In `bank`, a series of daily balances in which none of the five people marked anything, Digest tells one.
 - **What is absent.** In one marked window of `ec2_disk_write_bytes_c0d644` every value is zero. A rule that looks for unusual values cannot see that nothing happened.
@@ -146,6 +197,7 @@ On these series Digest does as well as a simple rule, and no better.
 - **For the budget the half kept aside is not blind.** A first way to lay out the digests let long names pass the budget in up to 35 of the 486 tables of both halves. The way in use was then chosen on the other half. In running prose of some languages, such as Lithuanian or Croatian, a text can take up to 9% more tokens than the careful count says.
 - **The first run printed the totals of both halves** before any rule was set. On the half shown here it found 55.7% of the windows, with 40.0% of the alarms inside and 3.1 false alarms per series. The hourly rhythm was right in 95.1%, and a rhythm was claimed in 3.1% of the yearly series. In tables 99.81% of the figures agreed, in series 98.96%, and 54% of the tables kept to 400 tokens.
 - **Two things were changed after a look at the results.** The rules with events were added after the first run, because Digest tells neighbouring points as one event. The halves were drawn once more after a partial run, which had put all yearly series into one half.
+- **The models are small,** compressed, and ran no code. A larger one may do better with rows, and an agent that can run Python computes from the file itself. What counts in these tables is the distance between the lines.
 - Most tables are teaching data, small and clean.
 
 ## Repeat it
@@ -154,6 +206,7 @@ On these series Digest does as well as a simple rule, and no better.
 pip install -e . -r validation/requirements.txt
 python validation/run.py            # measures and writes results.json
 python validation/run.py --check    # fails when a figure differs from results.json
+python validation/answers.py ask --model gemma-4-e4b --part 1/8    # an eighth of the questions, answered by an open model on this machine
 ```
 
-Python 3.13 and git are needed. It downloads about 40 MB and takes about five minutes. `results.json` holds every figure for both halves.
+Python 3.13 and git are needed. `run.py` downloads about 40 MB and takes about five minutes. The models answer on ordinary processors, which takes hours; [the workflow "Answers of models"](https://github.com/brillQ-today/brillq-digest/actions/workflows/models.yml) spreads them over many machines. `results.json` holds every figure for both halves.

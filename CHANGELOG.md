@@ -11,7 +11,7 @@ First public release.
 - Every value keeps a column of its own, also when nested fields, fields with dots in their names and repeated names would get the same one. Fields next to the rows of a JSON answer and comments above the header of a CSV file are told.
 - Text digests within a token budget, which covers the whole text with every name in it. Overlong names are shortened, and a warning tells when not even the shortest digest fits. JSON profiles.
 - Tokens: an estimate without any package, one for models that read every digit as a token, or a count with `tokens=` and `--tokens`: through `tiktoken` (the extra `tokens`), a `tokenizer.json` or, in Python, a function of your own.
-- Every printed figure checked with pandas, SciPy and statsmodels on public tables and series, numbers written by the rules of 19 places of Europe, and findings compared with the marks of people (`validation/`).
+- Every printed figure checked with pandas, SciPy and statsmodels on public tables and series, numbers written by the rules of 19 places of Europe, findings compared with the marks of people, and public questions about data answered by five open models that were shown a digest or the data (`validation/`).
 - `brillq-digest table` and `brillq-digest series` commands.
 - Agent Skill in `skills/brillq-digest`.
 - `brillq-digest demo`: a tour on built-in sample data that needs no setup, and an overview when the command is run without arguments.

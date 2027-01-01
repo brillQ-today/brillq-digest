@@ -16,8 +16,11 @@ on:
         description: Which half of the tables the questions are about
         type: choice
         options: [all, development, held_out]
+      views:
+        description: Views of the data, with commas between them, for example digest 800,digest 200. Empty means all of them.
+        default: ""
       earlier:
-        description: Number of an earlier run, to put its replies together. Nothing is asked then.
+        description: Numbers of earlier runs, with blanks between them, to put their replies together. Nothing is asked then.
         default: ""
 
 permissions:
@@ -47,8 +50,9 @@ jobs:
           MODEL: ${{ matrix.model }}
           PART: ${{ matrix.part }}
           HALF: ${{ inputs.half }}
+          VIEWS: ${{ inputs.views }}
         run: |
-          python validation/answers.py ask --model "$MODEL" --part "$PART" --half "$HALF" --out answers 2> errors.txt ||
+          python validation/answers.py ask --model "$MODEL" --part "$PART" --half "$HALF" --views "$VIEWS" --out answers 2> errors.txt ||
             { cat errors.txt; echo "::error::$(tail -n 1 errors.txt)"; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
@@ -70,13 +74,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: replies-*
-          merge-multiple: true
-          path: replies
-          run-id: ${{ inputs.earlier || github.run_id }}
-          github-token: ${{ github.token }}
+      - name: Get the replies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.earlier || github.run_id }}
+        run: for run in $RUNS; do gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern "replies-*" --dir "replies/$run"; done
       - name: Collect
         run: python validation/answers.py collect replies
       - uses: actions/upload-artifact@v7
@@ -103,13 +105,14 @@ jobs:
       - name: Push
         env:
           TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.earlier || github.run_id }}
+          RUNS: ${{ inputs.earlier || github.run_id }}
         run: |
           cd page
-          printf '# Answers of models\n\nWhat open models replied to the questions of validation/answers.py, word for word (replies/), and the answers alone (validation/answers.csv). From [this run](%s/%s/actions/runs/%s).\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" > README.md
+          printf '# Answers of models\n\nWhat open models replied to the questions of validation/answers.py, word for word (replies/), and the answers alone (validation/answers.csv). Where two runs asked the same, the later one counts. They were asked in:\n\n' > README.md
+          for run in $RUNS; do printf -- '- %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run" >> README.md; done
           git init --quiet --initial-branch=answers
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add --all
-          git commit --quiet --message "Answers from run $RUN"
+          git commit --quiet --message "Answers from run $RUNS"
           git push --quiet --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" answers

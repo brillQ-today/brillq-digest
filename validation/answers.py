@@ -250,7 +250,8 @@ def essence(kind: str, text: str) -> str:
 
 
 def collect(folder: Path) -> None:
-    """All answers in one table: a row for every question and view, a column for every model."""
+    """All answers in one table: a row for every question and view, a column for every model. An answer that is there
+    twice counts as it was given last: the folders of several runs are named after their numbers, which grow."""
     from open_models import MODELS
 
     rows = [json.loads(line) for path in sorted(folder.rglob("*.jsonl")) for line in _lines(path)]
@@ -265,7 +266,8 @@ def collect(folder: Path) -> None:
         for kind, number, view in sorted(table, key=lambda key: (order[key[0], VIEWS[key[0]][0]], hashed(key[1]), order[key[0], key[2]])):
             cells = table[kind, number, view]
             out.writerow([kind, number, view, cells["tokens"], *(cells.get(model, NOT_ASKED) for model in models)])
-    print(f"{len(rows)} answers of {len(models)} models, {sum(not row['complete'] for row in rows)} of them cut off")
+    complete = {(row["model"], row["set"], row["id"], row["view"]): row["complete"] for row in rows}
+    print(f"{len(complete)} answers of {len(models)} models, {list(complete.values()).count(False)} of them cut off")
 
 
 # --- scoring ---------------------------------------------------------------------------------------------

@@ -63,3 +63,11 @@ def test_replies_are_put_together_before_all_of_them_are_there(tmp_path, monkeyp
     assert lines[0] == f"set,id,view,tokens,{first},{second}"
     assert sorted(lines[1:]) == ["cells,7,rows,12,4,5", "cells,8,rows,12,4,(not asked)"]
     assert "3 answers of 2 models, 0 of them cut off" in capsys.readouterr().out
+
+    for run, text in (("1002", "Answer: 6"), ("1001", "Answer: 9")):
+        (tmp_path / run).mkdir()
+        (tmp_path / run / "a.jsonl").write_text(json.dumps({**row, "model": second, "text": text, "shown": 11}) + "\n")
+    (tmp_path / "a.jsonl").rename(tmp_path / "1001" / "b.jsonl")
+    answers["collect"](tmp_path)
+    assert sorted((tmp_path / "answers.csv").read_text().splitlines()[1:]) == ["cells,7,rows,11,4,6", "cells,8,rows,12,4,(not asked)"]
+    assert "3 answers of 2 models" in capsys.readouterr().out

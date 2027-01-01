@@ -141,6 +141,7 @@ class Sheet:
         given = [str(h).strip() or f"column_{i + 1}" for i, h in enumerate(header)]
         self.names = [f"{name}_{given[:i].count(name) + 1}" if name in given[:i] else name for i, name in enumerate(given)]
         self.called: dict[int, str] = {}  # what the text calls each column, read from its lines about the columns
+        self.units: dict[int, str] = {}  # and the unit that it names
         self.rows = len(self.raw)
 
     def missing(self, i: int) -> np.ndarray[Any, Any]:
@@ -153,8 +154,10 @@ class Sheet:
         """The column as numbers, NaN where there is none."""
         column = self.typed.iloc[:, i]
         if pd.api.types.is_bool_dtype(column) or not pd.api.types.is_numeric_dtype(column):
-            text = column.astype("string").str.strip().str.replace("%", "").str.replace(",", "")
-            column = pd.to_numeric(text, errors="coerce")
+            text = column.astype("string").str.strip().str.replace(r"[\u2212\u2013]", "-", regex=True)
+            if unit := self.units.get(i):
+                text = text.str.replace(re.escape(unit.removesuffix("s")) + "s?", "", regex=True, n=1).str.strip()
+            column = pd.to_numeric(text.str.replace(r"^([+-])\s+", r"\1", regex=True).str.replace(",", ""), errors="coerce")
         return np.asarray(column.astype("Float64").to_numpy(float, na_value=np.nan))
 
 
@@ -177,7 +180,9 @@ def table_figures(path: Path, text: str, where: str) -> list[Figure]:
         told = re.findall(r"\w+", lines[place].partition(": ")[2])
         reader.note("comment above the header", lines[place], " ".join(above)[:200], told == above[:len(told)] and bool(told))
         place += 1
-    assert lines[place] == "Columns:"
+    while not lines[place].startswith("Columns:"):  # every one of these files has a point before its decimals
+        reader.note("decimal mark", lines[place], "a point", False)
+        place += 1
     place += 1
     for i in range(len(sheet.names)):
         reader.start(lines[place])
@@ -205,6 +210,10 @@ def _column(sheet: Sheet, i: int, r: Reader) -> None:
         return
     kind = r.need(r"\((integer|numeric|category|date/time|yes/no|identifier|text)")[1]
     texts = sheet.texts(i)
+    if kind in ("integer", "numeric") and (unit := r.take(r", ([^\d,()][^,()]*?)(?=, [\d.]+%? missing|\))")):
+        sheet.units[i] = unit[1]
+        r.note("unit", unit[1], f"in {texts.str.contains(unit[1].removesuffix('s'), regex=False).mean():.1%} of the values",
+               texts.str.contains(unit[1].removesuffix("s"), regex=False).mean() >= 0.95)
     if counted := r.take(r", (\d+) (?:values|unique|distinct)"):
         r.count("distinct values", counted[1], texts.nunique())
     absent = int(sheet.missing(i).sum())
@@ -223,6 +232,10 @@ def _column(sheet: Sheet, i: int, r: Reader) -> None:
         r.need(r".*")
     elif kind == "identifier":
         r.need(r"\)")
+        if ends := r.take(r": (-?\d+ to -?\d+)"):
+            numbers = sheet.aligned(i)
+            expected = f"{np.nanmin(numbers):.0f} to {np.nanmax(numbers):.0f}"
+            r.note("ends of an identifier", ends[1], expected, ends[1] == expected)
     elif kind == "yes/no":
         yes = r.need(rf"\): ({SHARE}) yes")[1]
         r.share("share of yes", yes, float(texts.str.strip().str.lower().isin(["true", "yes", "y", "t"]).mean()))
@@ -281,9 +294,18 @@ def _numeric(sheet: Sheet, i: int, kind: str, r: Reader) -> None:
     fences = {"above": q3 + 3 * (q3 - q1), "below": q1 - 3 * (q3 - q1)}
     beyond = {"above": int((x > fences["above"]).sum()), "below": int((x < fences["below"]).sum())}
     for side in ("above", "below"):
-        if far := r.take(rf"(\d+) far {side} ({NUMBER})(?:, )?"):
+        if far := r.take(rf"(\d+) far {side} ({NUMBER})"):
             r.count("outliers", far[1], beyond[side])
             r.number("outlier fence", far[2], float(fences[side]), size)
+            farthest = np.sort(x)[::-1][:3] if side == "above" else np.sort(x)[:3]
+            if listed := r.take(rf" \(({NUMBER}(?:, {NUMBER})*)(, \.\.\.)?\)"):
+                shown = listed[1].split(", ")
+                r.note("number of extreme values", listed[0], beyond[side], len(shown) == min(3, beyond[side]) and bool(listed[2]) == (beyond[side] > 3))
+                for value, expected in zip(shown, farthest):
+                    r.number("extreme value", value, float(expected), size)
+            else:
+                r.note("number of extreme values", "none", beyond[side], beyond[side] == 1)
+            r.take(", ")
         elif q3 > q1:
             r.note("outliers", "none", beyond[side], beyond[side] == 0)
     negative = r.take(r"(\d+) negative(?:, )?")
@@ -480,13 +502,22 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
     r.note("place of the minimum", level[5], int(y.argmin()), any(y[i] == y.min() for i in places(level[5])))
     r.note("place of the maximum", level[7], int(y.argmax()), any(y[i] == y.max() for i in places(level[7])))
 
+    # slopes are told in the longest unit of which the series has at least three
+    pace = "point" if stamps is None else next((u for u in ("year", "day", "hour", "minute") if 86400 * x[-1] >= 3 * SECONDS[u]), "second")
+    unit = 1.0 if stamps is None else SECONDS[pace] / 86400
+
+    def robust_slope(kind: str, printed: str, some: np.ndarray[Any, Any], a: int, b: int) -> float:
+        """The median slope of the points from a to b, and a note of how it is printed."""
+        slope = float(stats.theilslopes(some[a:b], x[a:b])[0]) if b - a <= 3000 else _median_slope(read(printed) / unit, x[a:b], some[a:b])
+        r.number(kind, printed, slope * unit, size * unit / max(x[b - 1] - x[a], 1e-9))
+        return slope
+
     tenth = max(1, n // 10)
     if line := lines.pop("Trend", None):
         r.start(line)
-        trend = r.need(rf"Trend: (rising|falling|flat) \(robust slope ({NUMBER}) per (?:day|point)(?:, last tenth vs first tenth ([+-]\d+\.\d)%)?\)\.")
+        trend = r.need(rf"Trend: (rising|falling|flat) \(robust slope ({NUMBER}) per {pace}(?:, last tenth vs first tenth ([+-]\d+\.\d)%)?\)\.")
         r.end()
-        slope = float(stats.theilslopes(y, x)[0]) if n <= 3000 else _median_slope(read(trend[2]), x, y)
-        r.number("robust slope", trend[2], slope, size / max(x[-1], 1e-9))
+        slope = robust_slope("robust slope", trend[2], y, 0, n)
         if trend[3]:
             _change(r, "last tenth vs first tenth", trend[3], y[-tenth:].mean(), y[:tenth].mean())
     period, plain = None, y
@@ -503,20 +534,27 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
         level = signal.detrend(y)
         expected = float(acf(_pulled_in(level, 4 * _usual(level - np.median(level))), nlags=period, fft=True)[period])
         r.note("autocorrelation", season[4], f"{expected:.4f}", abs(float(season[4]) - expected) <= 0.005 + 1e-9)
-    if line := lines.pop("Level shifts", None):
-        r.start(line)
-        r.need("Level shifts: ")
-        parts = math.ceil(n / 2000) if n > 4000 else 1  # points that are taken together in a long series
-        span = max(max(10, period or 0, n // 20) // parts, 5 if parts > 1 else 0) * parts
-        while shift := r.need(rf"at ({AT}) ({NUMBER}) -> ({NUMBER})"):
-            i = places(shift[1])[0]
-            for kind, printed, some in (("level before a shift", shift[2], plain[max(0, i - span):i]), ("level after a shift", shift[3], plain[i:i + span])):
-                reach = 4 * 1.4826 * float(stats.median_abs_deviation(some))
-                r.number(kind, printed, float(_pulled_in(some, reach).mean()), size)
-            if not r.take("; "):
-                break
-        r.need(r"\.")
-        r.end()
+    changes: list[tuple[int, str, str, str]] = []
+    for kind, title in (("level", "Level shifts"), ("trend", f"Trend changes (per {pace})")):
+        if line := lines.pop(title.split(" (")[0], None):
+            r.start(line)
+            r.need(re.escape(title) + ": ")
+            while change := r.need(rf"at ({AT}) ({NUMBER}) -> ({NUMBER})"):
+                changes.append((places(change[1])[0], kind, change[2], change[3]))
+                if not r.take("; "):
+                    break
+            r.need(r"\.")
+            r.end()
+    changes.sort()
+    span = max(10, period or 0, n // 20)
+    for before, (i, kind, *printed), after in zip([0, *(c[0] for c in changes)], changes, [*(c[0] for c in changes[1:]), n]):
+        if kind == "trend":  # the median slope of all points up to the next change
+            robust_slope("slope before a change of trend", printed[0], plain, before, i)
+            robust_slope("slope after a change of trend", printed[1], plain, i, after)
+            continue
+        for side, text_of, some in (("before", printed[0], plain[max(before, i - span):i]), ("after", printed[1], plain[i:min(after, i + span)])):
+            reach = 4 * 1.4826 * float(stats.median_abs_deviation(some))
+            r.number(f"level {side} a shift", text_of, float(_pulled_in(some, reach).mean()), size)
 
     half = min(max((period or 12) + 1, 5), 51) // 2
     smooth = pd.Series(y).rolling(2 * half + 1, center=True, min_periods=1).median().to_numpy()

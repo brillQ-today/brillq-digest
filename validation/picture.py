@@ -45,19 +45,35 @@ def share(hits: int, cases: int) -> tuple[float, float, float]:
 NAME = "Digest"
 FIGURES = RESULTS["figures_in_tables"]
 SERIES = RESULTS["figures_in_series"]
+PLACES, NOTATIONS = len(RESULTS["numbers_in_other_notations"]["places"]), RESULTS["numbers_in_other_notations"]["held_out"]
 HOURLY, YEARLY = (RESULTS[f"seasonality_{kind}"]["held_out"] for kind in ("hourly", "yearly"))
 MARKS = RESULTS["anomalies"]["held_out"]
-CHANGES = RESULTS["level_shifts"]
+CHANGES = RESULTS["changes_marked_by_people"]["held_out"]
+SMALL = RESULTS["changes_in_made_series"]["300 points, correlation of neighbours 0.3, a jump of 1 standard deviations"]["normal"]
 DIGEST, PEAK, RULE = "brillQ Digest", "highest autocorrelation peak", "3 standard deviations, six strongest events"
+NONE = "no change points at all"
+OTHERS = [name for name in CHANGES["scores"] if DIGEST not in name and name != NONE]  # the algorithms of the data's authors
+BEST = max(OTHERS, key=lambda name: CHANGES["scores"][name]["f1"])
 
 
 def counted(cases: dict[str, float]) -> tuple[float, float, float]:
     return share(int(cases["hits"]), int(cases["n"]))
 
 
+def scored(name: str) -> tuple[float, float, float]:
+    """The F1 score for lasting changes, in percent, with the interval from drawing the series anew."""
+    score = CHANGES["scores"][name]
+    return 100 * score["f1"], 100 * score["f1_ci95"][0], 100 * score["f1_ci95"][1]
+
+
 GROUPS = [
     Group("Figures that are right", f"checked with pandas, SciPy and statsmodels, for {FIGURES['tables']} public tables", [
         Bar(DIGEST, *share(FIGURES["agree"], FIGURES["figures"])),
+    ]),
+    Group(f"Numbers as {PLACES} places of Europe write them", f"{NOTATIONS['columns']:,} columns of {NOTATIONS['tables']} tables", [
+        Bar("read as the same numbers", 100 * NOTATIONS["right"] / NOTATIONS["readings"], *(100 * edge for edge in NOTATIONS["right_ci95"])),
+        Bar("misread without a word", 100 * NOTATIONS["wrong_without_a_word"] / NOTATIONS["readings"],
+            0.0, 100 - 100 * NOTATIONS["tables_without_a_mistake_in_silence"]["ci95"][0]),
     ]),
     Group("Right rhythm named", f"{HOURLY[DIGEST]['right_period']['n']} hourly series that repeat every day or week", [
         Bar(DIGEST, *counted(HOURLY[DIGEST]["right_period"])),
@@ -67,6 +83,11 @@ GROUPS = [
         Bar(DIGEST, *counted(YEARLY[DIGEST]["names_a_period"])),
         Bar(PEAK, *counted(YEARLY[PEAK]["names_a_period"]), own=False),
     ]),
+    Group("Lasting changes as people mark them", f"F1 score on {CHANGES['series']} series, five people each", [
+        Bar(DIGEST, *scored(DIGEST)),
+        Bar(f"{BEST}, the best of {len(OTHERS)} algorithms", *scored(BEST), own=False),
+        Bar("no change named at all", *scored(NONE), own=False),
+    ]),
     Group("Unusual stretches told", f"{MARKS['windows']} that people marked in {MARKS['series']} series", [
         Bar(DIGEST, *counted(MARKS["methods"][DIGEST]["windows_found"])),
         Bar("3 standard deviations", *counted(MARKS["methods"][RULE]["windows_found"]), own=False),
@@ -74,11 +95,10 @@ GROUPS = [
 ]
 MARKED = f"{FIGURES['agree']:,} of {FIGURES['figures']:,} figures"
 VERDICT = f"{MARKED} about public tables are right."
-WHOSE = "The tables come from seaborn, Vega and R packages, the series from M4 and Numenta, with the marks of other people."
+WHOSE = "Tables from seaborn, Vega and R packages, series from M4, Numenta and the Turing Institute, marks made by other people."
 WEAK = "Mostly missed:"
-MISSED = (f"lasting changes. Most people marked one in {CHANGES['series_in_which_most_people_marked_a_change']} of "
-          f"{CHANGES['series']} series, and Digest names one in {CHANGES['series_with_a_reported_shift']}.")
-SOURCE = "Reference: pandas, SciPy, statsmodels and the marks. Measured by brillQ."
+MISSED = f"steps no larger than the usual spread of the values. In made-up series 1 in {round(1 / SMALL['share'])} is told."
+SOURCE = "Reference: pandas, SciPy, statsmodels, the Unicode CLDR and the marks. Measured by brillQ."
 
 
 def _bar(stage: Stage, bar: Bar, left: float, full: float, y: float, at: float) -> None:

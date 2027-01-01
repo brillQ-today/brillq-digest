@@ -32,6 +32,9 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+tokens = ["tiktoken>=0.7"]  # to count tokens instead of estimating them
+
 [project.urls]
 Homepage = "https://brillq.today"
 Repository = "https://github.com/brillQ-today/brillq-digest"

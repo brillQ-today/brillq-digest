@@ -8,7 +8,7 @@ import pytest
 from brillq_digest import digest_series, digest_table, load_table, profile_series, profile_table
 from brillq_digest.cli import main
 from brillq_digest.load import numbers
-from brillq_digest.stats import fmt, level_shifts, quantile, rdp, theil_sen
+from brillq_digest.stats import fmt, quantile, rdp, theil_sen
 
 
 @pytest.mark.parametrize(
@@ -32,10 +32,6 @@ def test_stats_helpers():
     assert quantile([1, 2, 3, 4], 0.5) == 2.5
     assert theil_sen(list(range(20)), [2 * x + 1 for x in range(20)]) == pytest.approx(2)
     assert rdp([(x, 0.0) for x in range(100)], 5)[:1] == [0]
-    steps = [0.0] * 60 + [10.0] * 60
-    assert level_shifts(steps, 10) == [60]
-    rng = random.Random(3)
-    assert level_shifts([rng.gauss(0, 1) for _ in range(300)], 10) == []
 
 
 def listings(n=2000, seed=1):
@@ -121,8 +117,9 @@ def test_series_trend_season_shift_anomaly_and_gaps():
     profile = profile_series(values, times, name="load")
     assert profile["trend"]["direction"] == "rising"
     assert profile["season"]["period"] == 24 and profile["season"]["name"] == "day"
-    assert len(profile["shifts"]) == 1
-    shift_at = datetime.fromisoformat(profile["shifts"][0]["at"])
+    [change] = profile["changes"]
+    shift_at = datetime.fromisoformat(change["at"])
+    assert change["kind"] == "level" and change["after"] - change["before"] == pytest.approx(40, abs=3)
     assert abs((shift_at - datetime(2024, 1, 1)).total_seconds() / 3600 - 1200) <= 30
     assert profile["anomalies"][0]["value"] == 900.0
     assert profile["gaps"] == 1 and profile["gap_points"] == 10
@@ -135,7 +132,7 @@ def test_series_without_time_and_noise_only():
     noise = [50 + rng.gauss(0, 2) for _ in range(800)]
     profile = profile_series(noise, name="noise")
     assert profile["trend"]["direction"] == "flat"
-    assert profile["shifts"] == [] and profile["anomalies"] == []
+    assert profile["changes"] == [] and profile["anomalies"] == []
     assert profile_series([], name="empty")["points"] == 0
     assert "no numeric values" in digest_series(["a", "b"])
 

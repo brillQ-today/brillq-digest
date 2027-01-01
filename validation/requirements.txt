@@ -1,4 +1,6 @@
-# Reference tools that compute every printed figure a second time, and a tokenizer that carries its vocabulary.
+# Reference tools that compute every printed figure a second time, a tokenizer that carries its vocabulary, and the
+# rules by which numbers are written in other countries.
+babel==2.19.0
 numpy==2.6.0
 pandas==3.1.2
 rs-bpe==0.1.0

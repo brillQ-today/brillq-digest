@@ -26,12 +26,12 @@ In every brillQ library also: a report page that runs a script or loads somethin
 
 | | |
 |---|---|
-| Network | none |
-| Files | reads the file you name; writes the report you ask for |
+| Network | none. With `--tokens` and the name of an encoding or a model, the package `tiktoken` downloads the table of the encoding once from OpenAI; it sends no text |
+| Files | reads the file you name, and the `tokenizer.json` if you name one; writes the report you ask for |
 | Programs | none |
 | Environment | `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE` and `TERM` for the colours, `BRILLQ_DEBUG` to show full errors |
 | Data run as code | never: no `eval`, `exec` or `pickle` |
-| Other packages | none at run time |
+| Other packages | none, unless you ask for a tokenizer with `--tokens`: then `tiktoken` or `tokenizers` |
 
 ## Known limits
 

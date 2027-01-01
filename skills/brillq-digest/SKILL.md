@@ -15,14 +15,19 @@ Do not read thousands of raw rows. Compute a digest and reason from it.
 2. For time series (a time column and numeric columns): `brillq-digest series data.csv --time <time column> --budget 800`
    Add `--value <column>` to focus on specific columns.
    The budget covers the whole text. Exit code 1 means that not even the shortest digest fits: raise `--budget`.
-3. Read the digest. Quote its numbers as they are; they are computed from the full data.
+3. Read the digest. Quote its numbers as they are, with the unit that stands next to the column; they are computed from the full data.
+   - `Scale unclear in ...` or `Order of day and month unclear in ...` means that the file can be read in two ways. Look for the answer (the country, a total that you know, the documentation of the file) or ask, then repeat the command with `--decimal ,` or `--decimal .`, and with `--day-first` or `--month-first`.
+   - `Decimal comma: ...` says that the example rows show numbers as the file writes them: `1.234,5` is 1234.5.
 4. When a question needs more than the digest (a specific row, a filter, a group total), compute it with code on the file instead of estimating.
-5. Use `--json` when a program needs the full profile.
+5. `--sensitivity high` also tells lasting changes of a series that are easy to pass over, `--sensitivity low` only the plainest.
+6. The budget is estimated. Add `--tokens digits` for a model that reads every digit as a token (Gemma, Qwen, Mistral), or the name of a model such as `--tokens gpt-4o`, which needs the package `tiktoken`.
+7. Use `--json` when a program needs the full profile.
 
 ## What to tell the user
 
 - Mention the data size and any missing values or duplicates that affect the answer.
-- Name anomalies and level shifts with their timestamps.
+- Name anomalies, level shifts and changes of trend with their timestamps.
+- Say how you read a number or a date when the digest called it unclear.
 - Say that relationships are correlations, not proof of cause.
 
 ## Show the result to a person

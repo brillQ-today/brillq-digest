@@ -7,10 +7,11 @@ from itertools import pairwise
 from typing import Any
 
 from ._stage import Stage, cell, grid, listing, page, section, text_width, wrap
-from .load import datetimes, is_missing, numbers, timestamp
-from .series import _label
-from .stats import fmt
-from .tokens import count_tokens
+from .load import datetimes, numbers, timestamp
+from .notation import is_missing
+from .series import _label, pace_of
+from .stats import fmt, quantile
+from .tokens import ESTIMATE, TokenCounter
 
 
 def _times(raw: int, digest: int) -> str:
@@ -43,7 +44,7 @@ def _thin(points: Sequence[float], limit: int = 640) -> list[tuple[int, float]]:
     return out
 
 
-def _sizes(stage: Stage, y: float, raw: int, digest: int) -> None:
+def _sizes(stage: Stage, y: float, raw: int, digest: int, counter: TokenCounter) -> None:
     """How many tokens the model has to read, before and after, at the same scale."""
     whole = 740.0
     part = max(3.0, whole * digest / max(raw, digest))
@@ -51,14 +52,16 @@ def _sizes(stage: Stage, y: float, raw: int, digest: int) -> None:
         line = y + number * 32
         stage.text(60, line + 5, name, 16, at=2)
         stage.area([(200, line - 9), (200 + length, line - 9), (200 + length, line + 9), (200, line + 9)], colour, 2.1 + number * 0.2)
-        stage.text(212 + length, line + 5, f"about {tokens:,} tokens", 15, "mono", "soft", at=2.2)
+        stage.text(212 + length, line + 5, counter.told(tokens), 15, "mono", "soft", at=2.2)
 
 
-def draw_series(profile: Mapping[str, Any], values: Sequence[Any], times: Sequence[Any] | None, digest: str) -> Stage:
-    """Draw the series and mark on it the level shifts, anomalies, trend and rhythm that the digest reports."""
+def draw_series(profile: Mapping[str, Any], values: Sequence[Any], times: Sequence[Any] | None, digest: str,
+                counter: TokenCounter = ESTIMATE) -> Stage:
+    """Draw the series and mark on it the lasting changes, anomalies, trend and rhythm that the digest reports."""
     points = _ordered(values, times)
-    raw = count_tokens("\n".join(f"{label},{fmt(value)}" for label, value in points))
-    marked = f"{count_tokens(digest):,} tokens"
+    given = map(str, values) if times is None else (f"{time},{value}" for time, value in zip(times, values))
+    raw, size = counter.count("\n".join(given)), counter.count(digest)
+    marked = counter.told(size)
     verdict = f"{len(points):,} points told in {marked}."
     stage = Stage(1200, 690, f"brillQ Digest: {verdict}", "The series, with the findings of the digest written on it.")
     top = stage.heading("Digest", verdict, marked, str(profile.get("name", ""))) + 46
@@ -89,18 +92,26 @@ def draw_series(profile: Mapping[str, Any], values: Sequence[Any], times: Sequen
         busy.append((x, y))
         stage.note(x, y, words, size, colour, moment, -2, "middle")
 
-    cuts = [0, *(where[s["at"]] for s in profile.get("shifts", []) if s["at"] in where), len(ys)]
-    if len(cuts) > 2:
-        for first, last in pairwise(cuts):
-            part = sorted(ys[first:last])
-            if part:
-                level = part[len(part) // 2]
-                stage.line(at(first, level), at(last - 1, level), "gold", 4.5, 1.6, 0.6)
-        for shift in profile["shifts"]:
-            if shift["at"] in where:
-                x, y = at(where[shift["at"]], max(shift["before"], shift["after"]))
-                stage.line((x, floor + 6), (x, y - 40), "gold", 2.2, 1.9, dashed="5 6")
-                place(x, y - 54, f"from {fmt(shift['before'])} to {fmt(shift['after'])}", 27, 2.2, "goldtext")
+    changes = profile.get("changes", [])
+    if changes:
+        bends = {c["index"] for c in changes if c["kind"] == "trend"}
+        for first, last in pairwise([0, *(c["index"] for c in changes), len(ys)]):
+            third = max(1, (last - first) // 3) if bends & {first, last} else last - first
+            (a, left_level), (b, right_level) = ((middle, quantile(sorted(ys[i:j]), 0.5)) for i, j, middle in (
+                (first, first + third, first + third / 2), (last - third, last, last - third / 2)))
+            slope = (right_level - left_level) / (b - a) if b > a else 0.0  # through the middles of its first and last third
+            ends = [at(i, min(max(left_level + slope * (i - a), low), high)) for i in (first, last - 1)]
+            stage.line(ends[0], ends[1], "gold", 4.5, 1.6, 0.6)
+        pace, days = pace_of(profile)
+        for found in sorted(changes, key=lambda c: -c["strength"])[:3]:
+            x, y = at(found["index"], max(ys[max(0, found["index"] - 1)], ys[found["index"]]))
+            words = f"from {fmt(found['before'])} to {fmt(found['after'])}"
+            if found["kind"] == "trend":
+                words = f"from {fmt(found['before'] * days)} to {fmt(found['after'] * days)} per {pace}"
+            else:
+                _, y = at(0, min(max(found["before"], found["after"]), high))
+            stage.line((x, floor + 6), (x, y - 40), "gold", 2.2, 1.9, dashed="5 6")
+            place(x, y - 54, words, 27, 2.2, "goldtext")
     elif profile.get("trend") and profile["trend"]["direction"] != "flat":
         trend = profile["trend"]
         stage.line(at(0, trend["head_mean"]), at(len(ys) - 1, trend["tail_mean"]), "gold", 4.5, 1.6, 0.8)
@@ -118,15 +129,19 @@ def draw_series(profile: Mapping[str, Any], values: Sequence[Any], times: Sequen
     if season:
         name = f"every {season['name']}" if season.get("name") else f"every {season['period']} points"
         stage.note((left + right) / 2, floor + 38, f"the same rhythm {name}", 26, "ink", 2.8, -1, "middle")
-    _sizes(stage, 620, raw, count_tokens(digest))
+    _sizes(stage, 620, raw, size, counter)
     return stage
 
 
-def draw_table(profile: Mapping[str, Any], digest: str, raw: int, name: str) -> Stage:
+def _with_unit(text: object, info: Mapping[str, Any]) -> str:
+    return f"{text}, {info['unit']}" if info.get("unit") else str(text)
+
+
+def draw_table(profile: Mapping[str, Any], digest: str, raw: int, name: str, counter: TokenCounter = ESTIMATE) -> Stage:
     """Draw every column as a small card with its distribution, as the digest describes it. ``raw`` is the
     number of tokens in the data itself."""
-    columns = list(profile["columns"])
-    marked = f"{count_tokens(digest):,} tokens"
+    columns, size = list(profile["columns"]), counter.count(digest)
+    marked = counter.told(size)
     verdict = f"{profile['rows']:,} rows told in {marked}."
     shown = columns[:8]
     rows = max(1, (len(shown) + 3) // 4)
@@ -138,7 +153,7 @@ def draw_table(profile: Mapping[str, Any], digest: str, raw: int, name: str) -> 
         x, y = 60 + step * (number % 4), top + 166 * (number // 4)
         at = 0.4 + number * 0.14
         stage.box(x, y, wide, tall, at=at)
-        stage.text(x + 14, y + 25, str(info["name"]), 16, at=at + 0.1, limit=wide - 28)
+        stage.text(x + 14, y + 25, _with_unit(info["name"], info), 16, at=at + 0.1, limit=wide - 28)
         _column(stage, info, x + 14, y + 36, wide - 28, tall - 46, at + 0.3)
     if len(columns) > len(shown):
         stage.text(1140, top - 12, f"and {len(columns) - len(shown)} more columns", 15, colour="soft", anchor="end", at=1.5)
@@ -147,7 +162,7 @@ def draw_table(profile: Mapping[str, Any], digest: str, raw: int, name: str) -> 
         for number, note in enumerate(notes):
             stage.note(60 + number * 540, y + 6, note, 27, "goldtext", 1.9 + number * 0.2, -1)
         y += 44
-    _sizes(stage, y + 14, raw, count_tokens(digest))
+    _sizes(stage, y + 14, raw, size, counter)
     return stage
 
 
@@ -194,29 +209,30 @@ def _column(stage: Stage, info: Mapping[str, Any], x: float, y: float, wide: flo
         stage.text(x, y + 34 + 24 * number, part, 25, "hand", "goldtext", at=at)
 
 
-def report_series(items: Sequence[tuple[Mapping[str, Any], Sequence[Any], Sequence[Any] | None, str]]) -> str:
+def report_series(items: Sequence[tuple[Mapping[str, Any], Sequence[Any], Sequence[Any] | None, str]], counter: TokenCounter = ESTIMATE) -> str:
     """The HTML report for one or more series: a picture each, then the text the model reads."""
     profile, values, times, digest = items[0]
     sections = []
     for number, (each, its_values, its_times, text) in enumerate(items):
         if number:
-            sections.append(f'<div class="stage">{draw_series(each, its_values, its_times, text).svg()}</div>')
+            sections.append(f'<div class="stage">{draw_series(each, its_values, its_times, text, counter).svg()}</div>')
         sections.append(section(f"What the model reads: {each['name']}", listing(text)))
-    facts: list[tuple[str, object]] = [("Points", f"{profile['points']:,}"), ("Tokens in the digest", f"{count_tokens(digest):,}")]
+    facts: list[tuple[str, object]] = [("Points", f"{profile['points']:,}"), (f"Tokens in the digest, {counter.how}", f"{counter.count(digest):,}")]
     if profile.get("points"):
         facts += [("Median", fmt(profile["median"])), ("Lowest", fmt(profile["min"])), ("Highest", fmt(profile["max"]))]
-    return page(draw_series(profile, values, times, digest), facts, sections, "brillq-digest")
+    return page(draw_series(profile, values, times, digest, counter), facts, sections, "brillq-digest")
 
 
-def report_table(profile: Mapping[str, Any], digest: str, raw: int, name: str) -> str:
+def report_table(profile: Mapping[str, Any], digest: str, raw: int, name: str, counter: TokenCounter = ESTIMATE) -> str:
     """The HTML report for a table: the picture, the text the model reads and every column in figures."""
-    facts = [("Rows", f"{profile['rows']:,}"), ("Columns", len(profile["columns"])), ("Tokens in the raw data", f"{raw:,}"),
-             ("Tokens in the digest", f"{count_tokens(digest):,}"), ("Smaller", _times(raw, count_tokens(digest)))]
+    size = counter.count(digest)
+    facts = [("Rows", f"{profile['rows']:,}"), ("Columns", len(profile["columns"])), (f"Tokens in the raw data, {counter.how}", f"{raw:,}"),
+             (f"Tokens in the digest, {counter.how}", f"{size:,}"), ("Smaller", _times(raw, size))]
     rows = []
     for info in profile["columns"]:
         numeric = info["kind"] == "numeric"
-        rows.append([cell(info["name"], "code"), cell(info["kind"]), cell(f"{info['missing']:,}"), cell(f"{info.get('distinct', 0):,}"),
+        rows.append([cell(info["name"], "code"), cell(_with_unit(info["kind"], info)), cell(f"{info['missing']:,}"), cell(f"{info.get('distinct', 0):,}"),
                      *(cell(fmt(info[k])) if numeric and not is_missing(info[k]) else "" for k in ("min", "median", "mean", "max"))])
-    return page(draw_table(profile, digest, raw, name), facts, [
+    return page(draw_table(profile, digest, raw, name, counter), facts, [
         section("What the model reads", listing(digest)),
         section("Every column", grid(["Column", "Kind", "Missing", "Different values", "Lowest", "Median", "Mean", "Highest"], rows))], "brillq-digest")

@@ -13,10 +13,12 @@ from typing import Any
 
 from . import __version__
 from ._console import echo, report_option, run_cli, save_report
-from .load import Columns, decode, parse_text
+from .changes import SENSITIVITY
+from .load import datetimes, day_order, decode, parse_text, read_columns
+from .notation import Numbers
 from .series import LEAST, numeric_columns, profile_series, render_series, render_several
 from .table import profile_table, render_table
-from .tokens import BudgetWarning, count_tokens, overrun
+from .tokens import BudgetWarning, TokenCounter, overrun, token_counter
 
 
 def _plain(value: Any) -> Any:
@@ -39,6 +41,17 @@ def _read(file: str) -> str:
     return decode(stream.read()) if stream is not None else sys.stdin.read()
 
 
+def _common_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--tokens", default="estimate", metavar="HOW",
+                        help="how to count tokens: estimate (default); digits, an estimate for models that read every digit as a token, such as "
+                             "Gemma, Qwen and Mistral; an encoding or a model that tiktoken knows (o200k_base, gpt-4o); or the path of a tokenizer.json")
+    group = parser.add_argument_group("for columns that can be read either way")
+    group.add_argument("--decimal", choices=(".", ","), help="the mark before the decimals in numbers such as 1.234")
+    order = group.add_mutually_exclusive_group()
+    order.add_argument("--day-first", action="store_true", default=None, help="in dates such as 01/02/2026")
+    order.add_argument("--month-first", action="store_false", dest="day_first", help="the same, the other way round")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="brillq-digest",
@@ -51,31 +64,37 @@ def build_parser() -> argparse.ArgumentParser:
     table.add_argument("file", help="CSV, JSON or JSON Lines file, or - for stdin")
     table.add_argument("--budget", type=int, default=800, help="tokens at most, names included (default 800)")
     table.add_argument("--json", action="store_true", help="print the full profile as JSON")
+    _common_options(table)
     report_option(table)
     series = sub.add_parser("series", help="describe columns of a table as time series")
     series.add_argument("file", help="CSV, JSON or JSON Lines file, or - for stdin")
     series.add_argument("--time", dest="time_column", help="time column (default: none, use row order)")
     series.add_argument("--value", action="append", dest="values", help="value column (repeat; default: all numeric)")
     series.add_argument("--budget", type=int, default=800, help="tokens at most for all of them together, names included (default 800)")
+    series.add_argument("--sensitivity", choices=tuple(SENSITIVITY), default="normal",
+                        help="how small a lasting change of level or trend may be to be told (default normal)")
     series.add_argument("--json", action="store_true")
+    _common_options(series)
     report_option(series)
     return parser
 
 
-def _series_report(args: argparse.Namespace, columns: Columns, times: list[Any] | None, profiles: list[dict[str, Any]]) -> None:
+def _series_report(args: argparse.Namespace, counter: TokenCounter, numbers: dict[str, Numbers], times: list[Any] | None,
+                   profiles: list[dict[str, Any]]) -> None:
     from . import visual
 
     share = max(LEAST, args.budget // max(1, len(profiles)))
-    items = [(profile, columns[profile["name"]], times, render_series(profile, share)) for profile in profiles if profile.get("points")]
+    items = [(profile, numbers[profile["name"]].finite, times, render_series(profile, share, tokens=counter))
+             for profile in profiles if profile.get("points")]
     if not items:
         raise ValueError("no numeric column to draw")
-    save_report(args.report, visual.draw_series(*items[0]), visual.report_series(items))
+    save_report(args.report, visual.draw_series(*items[0], counter), visual.report_series(items, counter))
 
 
-def _print(digest: str, budget: int) -> int:
+def _print(digest: str, budget: int, counter: TokenCounter) -> int:
     """The digest on the output. Exit code 1 and a message say that not even the shortest one fits the budget."""
     echo(digest)
-    problem = overrun(digest, budget)
+    problem = overrun(digest, budget, counter)
     if problem:
         echo(f"brillq-digest: {problem}", file=sys.stderr)
     return 1 if problem else 0
@@ -89,31 +108,32 @@ def _main(argv: list[str] | None = None) -> int:
 
 
 def _digest(args: argparse.Namespace) -> int:
-    text = _read(args.file)
+    counter, text = token_counter(args.tokens), _read(args.file)
     columns = parse_text(text)
     name = "stdin" if args.file == "-" else Path(args.file).name
     if args.command == "table":
-        profile = profile_table(columns)
-        digest = render_table(profile, args.budget, name)
+        profile = profile_table(columns, decimal=args.decimal, day_first=args.day_first)
+        digest = render_table(profile, args.budget, name, tokens=counter)
         if args.report:
             from . import visual
 
-            raw = count_tokens(text)
-            save_report(args.report, visual.draw_table(profile, digest, raw, name), visual.report_table(profile, digest, raw, name))
+            shown = (profile, digest, counter.count(text), name, counter)
+            save_report(args.report, visual.draw_table(*shown), visual.report_table(*shown))
         if not args.json:
-            return _print(digest, args.budget)
+            return _print(digest, args.budget, counter)
         echo(json.dumps(_plain(profile), indent=2))
         return 0
     for wanted in (*([args.time_column] if args.time_column else []), *(args.values or [])):
         if wanted not in columns:
             raise ValueError(f"no column {wanted!r}; the columns are {', '.join(columns)}")
-    values = args.values or numeric_columns(columns, args.time_column)
+    numbers, order = read_columns(columns, args.decimal), day_order(columns) if args.day_first is None else args.day_first
+    values = args.values or numeric_columns(numbers, args.time_column)
     times = columns[args.time_column] if args.time_column else None
-    profiles = [profile_series(columns[v], times, name=v) for v in values]
+    profiles = [profile_series(numbers[v], times, name=v, sensitivity=args.sensitivity, day_first=order) for v in values]
     if args.report:
-        _series_report(args, columns, times, profiles)
+        _series_report(args, counter, numbers, None if times is None else datetimes(times, order)[0], profiles)
     if not args.json:
-        return _print(render_several(profiles, args.budget, columns), args.budget)
+        return _print(render_several(profiles, args.budget, columns, tokens=counter), args.budget, counter)
     echo(json.dumps(_plain(profiles), indent=2))
     return 0
 

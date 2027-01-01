@@ -253,51 +253,18 @@ def _detrend(values: Sequence[float]) -> list[float]:
     return [v - (slope * i + intercept) for i, v in enumerate(values)]
 
 
-def level_shifts(values: Sequence[float], window: int, max_shifts: int = 3,
-                 strength: float = 6.0) -> list[int]:
-    """Indices where the level jumps, compared with the normal change between neighbouring windows.
-
-    For every point the median of the ``window`` values after it is compared
-    with the median of the ``window`` values before it. Jumps much larger
-    than the typical difference are shifts; a slow trend or noise is not.
-    """
-    n = len(values)
-    if n < 4 * window or window < 2:
-        return []
-    inside = sorted(values[:window])
-    medians = [quantile(inside, 0.5)]  # of the window that starts at each point
-    for i in range(window, n):
-        del inside[bisect_left(inside, values[i - window])]
-        insort(inside, values[i])
-        medians.append(quantile(inside, 0.5))
-    scores = [after - before for before, after in zip(medians, medians[window:])]
-    ordered = sorted(scores)
-    center = quantile(ordered, 0.5)
-    scale = max((abs(v) for v in values), default=1.0) or 1.0
-    spread = max(1.4826 * mad(ordered), 1e-9 * scale)
-    found: list[tuple[float, int]] = []
-    for k, score in enumerate(scores):
-        z = abs(score - center) / spread
-        if z < strength:
-            continue
-        lo, hi = max(0, k - window), min(len(scores), k + window + 1)
-        if abs(score - center) >= max(abs(s - center) for s in scores[lo:hi]):
-            found.append((z, k + window))
-    found.sort(reverse=True)
-    chosen: list[int] = []
-    for _, index in found:
-        k = index - window
-        a = b = k
-        while a > 0 and abs(scores[a - 1] - scores[k]) <= 1e-9 * scale:
-            a -= 1
-        while b < len(scores) - 1 and abs(scores[b + 1] - scores[k]) <= 1e-9 * scale:
-            b += 1
-        index = (a + b) // 2 + window
-        if all(abs(index - other) >= window for other in chosen):
-            chosen.append(index)
-        if len(chosen) == max_shifts:
-            break
-    return sorted(chosen)
+def rolling_median(values: Sequence[float], window: int) -> list[float]:
+    """The median of the values around each one; at the ends, of those that there are."""
+    half = window // 2
+    inside = sorted(values[:half])
+    out = []
+    for i in range(len(values)):
+        if i + half < len(values):
+            insort(inside, values[i + half])
+        if i > half:
+            del inside[bisect_left(inside, values[i - half - 1])]
+        out.append(quantile(inside, 0.5))
+    return out
 
 
 def rdp(points: list[tuple[float, float]], keep: int) -> list[int]:

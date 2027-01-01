@@ -363,10 +363,10 @@ def test_anomalies_are_exceptions():
 
 def test_level_shift_states_the_real_levels():
     rng = random.Random(3)
-    flat = profile_series([1000] * 120 + [5000] * 80)["shifts"]
+    flat = profile_series([1000] * 120 + [5000] * 80)["changes"]
     assert [(s["before"], s["after"]) for s in flat] == [(1000, 5000)]
     noisy = [100 + rng.gauss(0, 1) for _ in range(140)] + [300 + rng.gauss(0, 1) for _ in range(60)]
-    [shift] = profile_series(noisy)["shifts"]
+    [shift] = profile_series(noisy)["changes"]
     assert shift["before"] == pytest.approx(100, abs=1) and shift["after"] == pytest.approx(300, abs=1)
     assert shift["at"] == "#140"
 
@@ -375,7 +375,7 @@ def test_a_small_shift_that_lasts_is_told():
     """Two standard deviations: hidden in the noise of a few points, plain in the mean of many."""
     rng = random.Random(15)
     values = [100 + rng.gauss(0, 5) + (10 if i >= 2400 else 0) for i in range(4000)]
-    [shift] = profile_series(values)["shifts"]
+    [shift] = profile_series(values)["changes"]
     assert abs(int(shift["at"][1:]) - 2400) <= 20
     assert shift["before"] == pytest.approx(100, abs=1) and shift["after"] == pytest.approx(110, abs=1)
 
@@ -384,7 +384,7 @@ def test_level_shift_in_the_middle_of_a_daily_rhythm():
     """Half of the cycles lie below the step and half above it, and the step comes in the middle of a day."""
     rng = random.Random(21)
     values = [500 + 50 * math.sin(2 * math.pi * i / 24) + rng.gauss(0, 5) + (60 if i >= 252 else 0) for i in range(24 * 21)]
-    [shift] = profile_series(values)["shifts"]
+    [shift] = profile_series(values)["changes"]
     assert shift["at"] == "#252"
     assert shift["before"] == pytest.approx(mean(values[228:252]), abs=1)
     assert shift["after"] == pytest.approx(mean(values[252:276]), abs=1)
@@ -399,7 +399,7 @@ def test_a_rhythm_is_found_under_spikes_and_with_gaps():
     kept = [i for i in range(2160) if not 700 <= i < 760]
     profile = profile_series([values[i] for i in kept], [times[i] for i in kept])
     assert profile["season"]["name"] == "day" and profile["season"]["strength"] > 0.7
-    assert profile["anomaly_count"] == 9 and profile["shifts"] == []
+    assert profile["anomaly_count"] == 9 and profile["changes"] == []
 
 
 def test_neighbours_that_are_alike_are_no_rhythm():
@@ -431,7 +431,7 @@ def test_long_series_find_spike_shift_and_season():
     assert profile["anomalies"][0]["at"] == "#12345"
     assert profile["season"]["period"] == 24 and profile["trend"]["per_step"] == pytest.approx(0.05, rel=0.01)
     stepped = [rng.gauss(0, 1) + (20 if i >= 7001 else 0) for i in range(n)]
-    [shift] = profile_series(stepped)["shifts"]
+    [shift] = profile_series(stepped)["changes"]
     assert abs(int(shift["at"][1:]) - 7001) <= 2 and shift["after"] - shift["before"] == pytest.approx(20, abs=1)
 
 
@@ -441,7 +441,7 @@ def test_monthly_seasons_follow_the_calendar():
     values = [100 + 40 * math.sin(2 * math.pi * i / 12) + rng.gauss(0, 1) for i in range(168)]
     profile = profile_series(values, times)
     assert profile["season"]["name"] == "year" and profile["gaps"] == 0
-    assert profile["shifts"] == []
+    assert profile["changes"] == []
     del times[30:90], values[30:90]
     assert profile_series(values, times)["gap_points"] == 60
 

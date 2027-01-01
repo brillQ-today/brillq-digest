@@ -3,25 +3,30 @@
     python validation/run.py            download, measure, print the tables, write results.json
     python validation/run.py --check    measure again and exit 1 when a figure differs from results.json
 
-Four questions, with the measures fixed before the first run:
+Five questions:
 
 1. Figures. Every figure in the printed text is read and computed again from the file with pandas, NumPy, SciPy
-   and statsmodels (``figures.py``). Also: how many tokens of a real tokenizer (o200k_base) a digest takes when
-   it is asked for 200, 400 or 800, and when every name in the data is at least 300 characters long.
-2. Level shifts against people. The Turing Change Point Dataset: five people marked every change they saw in each
-   series. F1 and covering as its authors define them, with their margin of 5 points, next to their own results
-   for 14 algorithms with default settings on the same series.
-3. Anomalies against labels. The Numenta Anomaly Benchmark: how many labelled windows hold a reported anomaly, and
+   and statsmodels (``figures.py``). Also: how near the estimate of the tokens comes to a real tokenizer (o200k_base),
+   and how many tokens a digest takes when it is asked for 200, 400 or 800: with the estimate, with the tokenizer
+   itself, and when every name in the data is at least 300 characters long.
+2. Notations. The numbers of the same tables, written by the rules of the Unicode CLDR for nineteen places in Europe
+   (``notations.py``). Are they read as the same numbers, and where a column could mean two things, does Digest say so?
+3. Lasting changes against people. The Turing Change Point Dataset: five people marked every change they saw in each
+   series. F1 and covering as its authors define them, with their margin of 5 points, next to their own results on
+   the same series: for 13 algorithms with default settings, and for naming no change at all. Each of the three levels
+   of sensitivity is measured.
+   Made series, with and without a jump, tell how often chance alone is taken for a change.
+4. Anomalies against labels. The Numenta Anomaly Benchmark: how many labelled windows hold a reported anomaly, and
    how many reported anomalies lie outside all windows. Digest lists at most six per series, so the simple rules
    (3 standard deviations; robust z-score of 3.5) are measured with the six strongest points and without a limit.
    Digest tells neighbouring points as one event, so the rules are also measured with points at most six places
    apart joined (added after the first run).
-4. Seasonality. Series with a known calendar rhythm: M4 hourly (day or week), monthly and quarterly R series whose
+5. Seasonality. Series with a known calendar rhythm: M4 hourly (day or week), monthly and quarterly R series whose
    seasonal strength is at least 0.64 (the limit used by the R package forecast). Yearly M4 series have no calendar
    rhythm, so any claim there is false. Baseline: the highest peak of the autocorrelation without the linear trend.
 
 Files and series are split in half by a hash of their name, so that rules can be corrected on one half and measured
-on the other. Everything is read from the printed text with default settings.
+on the other. Findings are read from the printed text, and settings are the default ones where nothing else is said.
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ import hashlib
 import itertools
 import json
 import math
+import random
 import re
 import subprocess
 import sys
@@ -45,6 +51,7 @@ from pathlib import Path
 from typing import Any
 
 import answers
+import notations
 import numpy as np
 from figures import AT, NUMBER, Figure, series_figures, table_figures
 from rs_bpe.bpe import openai
@@ -59,7 +66,8 @@ from brillq_digest import (
     render_series,
     render_table,
 )
-from brillq_digest.tokens import count_tokens
+from brillq_digest.changes import SENSITIVITY
+from brillq_digest.tokens import TokenCounter, count_tokens
 
 HERE = Path(__file__).resolve().parent
 SOURCES: dict[str, dict[str, Any]] = {
@@ -223,10 +231,10 @@ def share(flags: Iterable[bool]) -> dict[str, Any]:
     return {"hits": sum(values), "n": n, "share": round(sum(values) / n, 4) if n else None, "ci95": wilson(sum(values), n)}
 
 
-def printed_shifts(text: str, times: Sequence[datetime] | None) -> list[int]:
-    line = next((x for x in text.split("\n") if x.startswith("Level shifts: ")), "")
-    marks = re.findall(rf"at ({AT}) {NUMBER} -> ", line)
-    return [int(m[1:]) if times is None else list(times).index(datetime.fromisoformat(m)) for m in marks]
+def printed_changes(text: str, times: Sequence[datetime] | None) -> list[int]:
+    lines = [x for x in text.split("\n") if x.startswith(("Level shifts: ", "Trend changes "))]
+    marks = re.findall(rf"at ({AT}) {NUMBER} -> ", " ".join(lines))
+    return sorted(int(m[1:]) if times is None else list(times).index(datetime.fromisoformat(m)) for m in marks)
 
 
 def printed_anomalies(text: str) -> tuple[list[datetime], int]:
@@ -296,7 +304,7 @@ def summary(found: Sequence[Figure]) -> dict[str, Any]:
                               for f in found if not f.agrees]}
 
 
-Text = tuple[str, Callable[[int], str], Callable[[int], str], Callable[[str], list[Figure]]]
+Text = tuple[str, Callable[..., str], Callable[..., str], Callable[[str], list[Figure]]]
 
 
 def lengthen(name: str) -> str:
@@ -317,36 +325,45 @@ def with_long_names(profile: dict[str, Any]) -> dict[str, Any]:
         "examples": [(which(e), {lengthen(k): v for k, v in row.items()}) for e, row in profile["examples"]]}
 
 
+def spread(values: Sequence[float]) -> dict[str, Any]:
+    return {"median": round(float(np.median(values)), 3), "p5": round(float(np.percentile(values, 5)), 3),
+            "p95": round(float(np.percentile(values, 95)), 3), "max": round(max(values), 3)}
+
+
 def figures_and_tokens(kind: str, texts: Iterable[Text], budgets: Sequence[int]) -> dict[str, Any]:
-    """Check every figure of the whole digest, then count the real tokens of the digests made for each budget."""
+    """Check every figure of the whole digest, then count the real tokens of the digests made for each budget: with the
+    estimate, with the tokenizer itself, and with names of at least 300 characters."""
     encoder = openai.o200k_base()
+    tokenizer = TokenCounter("o200k_base", encoder.count)
     found: list[Figure] = []
-    spent: dict[int, list[tuple[str, float, bool]]] = {budget: [] for budget in budgets}
+    spent: dict[tuple[str, int], list[tuple[str, float, bool]]] = {}
     long_ones: dict[int, list[bool]] = {budget: [] for budget in budgets}
+    guessed: list[tuple[str, float]] = []
     length = real = 0
-    guessed: list[float] = []
     for name, render, render_long, check in texts:
         whole = render(10**7)
         found += check(whole)
         length, real = length + len(whole), real + encoder.count(whole)
         for budget in budgets:
-            text = render(budget)
-            spent[budget].append((name, encoder.count(text) / budget, text != whole))
+            for how, text in (("estimate", render(budget)), ("tokenizer", render(budget, tokens=tokenizer))):
+                spent.setdefault((how, budget), []).append((name, encoder.count(text) / budget, text != whole))
+                if how == "estimate":
+                    guessed.append((name, encoder.count(text) / count_tokens(text)))
             long_ones[budget].append(encoder.count(render_long(budget)) <= budget)
-            guessed.append(encoder.count(text) / count_tokens(text))
+    halves = {part: [ratio for name, ratio in guessed if part in ("all", half(name))] for part in PARTS}
     counted: dict[str, Any] = {
         "characters_per_token": round(length / real, 2),
-        "real_tokens_per_estimated_token": {"median": round(float(np.median(guessed)), 3), "p5": round(float(np.percentile(guessed, 5)), 3),
-                                            "p95": round(float(np.percentile(guessed, 95)), 3), "max": round(max(guessed), 3)},
+        "real_tokens_per_estimated_token": {
+            part: {"digests": len(ratios), "mean_error": round(float(np.mean([abs(1 / ratio - 1) for ratio in ratios])), 4)} | spread(ratios)
+            for part, ratios in halves.items()},
         "within_budget_with_long_names": {f"budget_{budget}": share(kept) for budget, kept in long_ones.items()}}
-    for budget, rows in spent.items():
+    for (how, budget), rows in spent.items():
         for part in PARTS:
             some = [r for r in rows if part in ("all", half(r[0]))]
             cut = [used for _, used, shortened in some if shortened]
-            counted.setdefault(f"budget_{budget}", {})[part] = {
+            counted.setdefault(how, {}).setdefault(f"budget_{budget}", {})[part] = {
                 "within_budget": share(used <= 1 for _, used, _ in some), "shortened_ones_within_budget": share(used <= 1 for used in cut),
-                "spent_by_shortened_ones": {"median": round(float(np.median(cut)), 3), "p95": round(float(np.percentile(cut, 95)), 3),
-                                            "max": round(max(cut), 3)} if cut else None}
+                "spent_by_shortened_ones": spread(cut) if cut else None}
     return {f"figures_in_{kind}": summary(found), f"tokens_of_{kind}": counted}
 
 
@@ -369,6 +386,27 @@ def part_tables(folders: dict[str, Path]) -> dict[str, Any]:
     return results
 
 
+def part_notations(folders: dict[str, Path]) -> dict[str, Any]:
+    names = {path.relative_to(folders["seaborn"].parent).as_posix(): path for path in tables(folders)}
+    rows = [reading for name, path in names.items() for reading in notations.readings(name, path)]
+
+    def count(some: list[notations.Reading]) -> dict[str, Any]:
+        silent = {name: False for name in {r.table for r in some}} | {r.table: True for r in some if not r.right and not r.told}
+        each = np.array([[sum(r.right and not r.told for r in of), len(of)] for of in
+                         ([r for r in some if r.table == name] for name in sorted(silent))])
+        drawn = each[np.random.default_rng(0).integers(len(each), size=(4000, len(each)))].sum(axis=1)  # the tables, drawn anew
+        return {"tables": len(silent), "columns": len({(r.table, r.column) for r in some}), "readings": len(some),
+                "right": sum(r.right and not r.told for r in some),
+                "right_ci95": [round(float(x), 4) for x in np.quantile(drawn[:, 0] / drawn[:, 1], (0.025, 0.975))],
+                "told_as_unclear": sum(r.told for r in some), "told_as_unclear_but_read_right": sum(r.told and r.right for r in some),
+                "wrong_without_a_word": sum(not r.right and not r.told for r in some),
+                "tables_without_a_mistake_in_silence": share(not wrong for wrong in silent.values()),
+                "right_when_the_mark_is_given": sum(r.right_with_the_mark for r in some)}
+
+    return {"numbers_in_other_notations": {"places": list(notations.PLACES)} | {
+        part: count([r for r in rows if part in ("all", half(r.table))]) for part in PARTS}}
+
+
 def part_series(folders: dict[str, Path]) -> dict[str, Any]:
     series: dict[str, Series] = {f"tcpd/{n}": s for n, s in change_point_series(folders["tcpd"]).items()}
     series |= {f"nab/{n}": s for n, s in monitored_series(folders["nab"]).items()}
@@ -384,30 +422,66 @@ def part_series(folders: dict[str, Path]) -> dict[str, Any]:
     return results
 
 
-def part_shifts(folders: dict[str, Path]) -> dict[str, Any]:
+def part_changes(folders: dict[str, Path]) -> dict[str, Any]:
     series = change_point_series(folders["tcpd"])
     people = json.loads((folders["tcpd"] / "annotations.json").read_text(encoding="utf-8"))
     f1, cover = (json.loads((folders["tcpdbench"] / f"default_{m}_scores.json").read_text(encoding="utf-8")) for m in ("f1", "cover"))
-    names = [n for n in series if n in f1 and not n.startswith("quality_control")]
-    ours: dict[str, dict[str, Any]] = {}
-    for name in names:
+    rows: list[dict[str, Any]] = []
+    for name in (n for n in series if n in f1 and not n.startswith("quality_control")):
         values, times = series[name]
-        marks = list(people[name].values())
-        found = printed_shifts(digest_series(values, times, name=name), times)
-        for score, reference in ((f1_score(marks, []), f1), (covering(marks, [], len(values)), cover)):
+        marks, n = list(people[name].values()), len(values)
+        for score, reference in ((f1_score(marks, []), f1), (covering(marks, [], n), cover)):
             if abs(score - reference[name]["zero"]) > 1e-9:  # the authors publish what finding nothing scores
                 raise AssertionError(f"{name}: the measure is not that of the authors")
-        ours[name] = {"found": found, "f1": round(f1_score(marks, found), 4), "covering": round(covering(marks, found, len(values)), 4),
-                      "near_a_mark": matched({m for p in marks for m in p}, found)}
-    scores = {"brillQ Digest": {"f1": float(np.mean([o["f1"] for o in ours.values()])), "covering": float(np.mean([o["covering"] for o in ours.values()]))}}
-    for method in f1[names[0]]:  # a method that failed on a series scores 0 there, as in the paper
-        scores[method] = {"f1": float(np.mean([f1[n][method] or 0 for n in names])), "covering": float(np.mean([cover[n][method] or 0 for n in names]))}
-    scores["no change points at all"] = scores.pop("zero")
-    return {"level_shifts": {
-        "series": len(names), "scores": {k: {m: round(v, 3) for m, v in s.items()} for k, s in sorted(scores.items(), key=lambda i: -i[1]["f1"])},
-        "shifts_reported": sum(len(o["found"]) for o in ours.values()), "of_them_within_5_points_of_a_mark": sum(o["near_a_mark"] for o in ours.values()),
-        "series_with_a_reported_shift": sum(bool(o["found"]) for o in ours.values()),
-        "series_in_which_most_people_marked_a_change": sum(sum(bool(marks) for marks in people[n].values()) > len(people[n]) / 2 for n in names), "by_series": ours}}
+        # a method that failed on a series scores 0 there, as in the paper
+        methods = {{"zero": "no change points at all"}.get(m, m): (f1[name][m] or 0, cover[name][m] or 0) for m in f1[name]}
+        told = {level: printed_changes(digest_series(values, times, name=name, budget=1000, sensitivity=level), times) for level in SENSITIVITY}
+        methods |= {ours(level): (f1_score(marks, found), covering(marks, found, n)) for level, found in told.items()}
+        rows.append({"name": name, "methods": methods, "told": told, "most": sum(map(bool, marks)) > len(marks) / 2,
+                     "near": {level: matched({m for p in marks for m in p}, found) for level, found in told.items()}})
+
+    def score(chosen: list[dict[str, Any]]) -> dict[str, Any]:
+        drawn = np.random.default_rng(0).integers(len(chosen), size=(4000, len(chosen)))  # the series drawn anew, for the intervals
+        scores = {}
+        for method in chosen[0]["methods"]:
+            scores[method] = {}
+            for i, measure in enumerate(("f1", "covering")):
+                each = np.array([float(r["methods"][method][i]) for r in chosen])
+                scores[method] |= {measure: round(float(each.mean()), 3),
+                                   f"{measure}_ci95": [round(float(edge), 3) for edge in np.quantile(each[drawn].mean(axis=1), (0.025, 0.975))]}
+        return {"series": len(chosen), "scores": dict(sorted(scores.items(), key=lambda s: -s[1]["f1"])),
+                "told": {level: {"changes": sum(len(r["told"][level]) for r in chosen), "of_them_within_5_points_of_a_mark": sum(r["near"][level] for r in chosen),
+                                 "a_change_where_most_people_see_one": share(bool(r["told"][level]) for r in chosen if r["most"]),
+                                 "a_change_where_most_people_see_none": share(bool(r["told"][level]) for r in chosen if not r["most"])} for level in SENSITIVITY}}
+
+    return {"changes_marked_by_people": {part: score([r for r in rows if part in ("all", half(r["name"]))]) for part in PARTS}
+            | {"by_series": {r["name"]: {"half": half(r["name"]), "told": r["told"]} for r in rows}}}
+
+
+def ours(level: str) -> str:
+    return "brillQ Digest" + ("" if level == "normal" else f", {level} sensitivity")
+
+
+def part_made(_: dict[str, Path]) -> dict[str, Any]:
+    """Series made for the purpose: noise in which each value hangs on the one before it more or less closely, with and
+    without one jump. 200 of each kind."""
+    def made(points: int, hanging: float, jump: float, number: int) -> tuple[list[float], int]:
+        rng = random.Random(f"{points} {hanging} {jump} {number}")
+        value, values = rng.gauss(0, 1), []
+        for _ in range(points):
+            values.append(value)
+            value = hanging * value + math.sqrt(1 - hanging * hanging) * rng.gauss(0, 1)
+        at = rng.randint(points // 4, 3 * points // 4)
+        return [v + (jump if i >= at else 0) for i, v in enumerate(values)], at
+
+    kinds: dict[str, Any] = {}
+    for points, hanging, jump in [(n, h, 0) for n in (50, 300) for h in (0, 0.3, 0.6, 0.9)] + [(n, 0.3, j) for n in (100, 300) for j in (1, 2, 3)]:
+        cases = [made(points, hanging, jump, number) for number in range(200)]
+        told = {level: [printed_changes(digest_series(values, budget=1000, sensitivity=level), None) for values, _ in cases] for level in SENSITIVITY}
+        kinds[f"{points} points, correlation of neighbours {hanging}, " + (f"a jump of {jump} standard deviations" if jump else "no change")] = {
+            level: share(any(abs(f - at) <= points / 20 for f in found) if jump else found for (_, at), found in zip(cases, all_found))
+            for level, all_found in told.items()}
+    return {"changes_in_made_series": kinds}
 
 
 def part_anomalies(folders: dict[str, Path]) -> dict[str, Any]:
@@ -499,8 +573,10 @@ def part_calendar(folders: dict[str, Path]) -> dict[str, Any]:
 # --- output ----------------------------------------------------------------------------------------------
 
 TASKS: dict[str, Callable[[dict[str, Path]], dict[str, Any]]] = {
-    "hourly": part_hourly, "series": part_series, "tables": part_tables, "anomalies": part_anomalies, "calendar": part_calendar, "shifts": part_shifts}
-ORDER = ("figures_in_tables", "figures_in_series", "tokens_of_tables", "tokens_of_series", "level_shifts", "anomalies",
+    "hourly": part_hourly, "series": part_series, "tables": part_tables, "anomalies": part_anomalies, "calendar": part_calendar,
+    "notations": part_notations, "changes": part_changes, "made": part_made}
+ORDER = ("figures_in_tables", "figures_in_series", "tokens_of_tables", "tokens_of_series", "numbers_in_other_notations", "changes_marked_by_people",
+         "changes_in_made_series", "anomalies",
          "seasonality_hourly", "seasonality_monthly", "seasonality_quarterly", "seasonality_yearly", "seasonality_r_series")
 
 
@@ -534,20 +610,34 @@ def show(results: dict[str, Any]) -> Iterator[str]:
                     yield f"  {name}: {n['n'] - n['agree']} of {n['n']} differ"
     for kind in ("tables", "series"):
         if part := results.get(f"tokens_of_{kind}"):
-            yield (f"\nTokens of {kind} (o200k_base; {part['characters_per_token']} characters per token; "
-                   f"real tokens per estimated one {part['real_tokens_per_estimated_token']})")
+            yield f"\nTokens of {kind} (o200k_base; {part['characters_per_token']} characters per token)"
+            for half_name, r in part["real_tokens_per_estimated_token"].items():
+                yield f"  estimate, {half_name:<12} {r['digests']:>5} digests, off by {r['mean_error']:.2%} on average; real tokens per estimated one {r}"
             yield "  with names of at least 300 characters: " + ", ".join(
                 f"{r['hits']} of {r['n']} within {name.rpartition('_')[2]}" for name, r in part["within_budget_with_long_names"].items())
-            for name, halves in part.items():
-                for half_name, r in halves.items() if name.startswith("budget") else ():
-                    yield (f"  {name.replace('_', ' '):<12} {half_name:<12} within the budget {cell(r['within_budget']):<20} "
-                           f"{r['shortened_ones_within_budget']['n']:>4} shortened ones {cell(r['shortened_ones_within_budget']):<20} spent {r['spent_by_shortened_ones']}")
-    if part := results.get("level_shifts"):
-        yield (f"\nLevel shifts, {part['series']} series marked by people: {part['shifts_reported']} reported in {part['series_with_a_reported_shift']} "
-               f"series, {part['of_them_within_5_points_of_a_mark']} within 5 points of a mark; most people marked a change in "
-               f"{part['series_in_which_most_people_marked_a_change']} series")
+            for how in ("estimate", "tokenizer"):
+                for name, halves in part[how].items():
+                    for half_name, r in halves.items():
+                        yield (f"  {how:<10} {name.replace('_', ' '):<12} {half_name:<12} within the budget {cell(r['within_budget']):<20} "
+                               f"{r['shortened_ones_within_budget']['n']:>4} shortened ones {cell(r['shortened_ones_within_budget']):<20} spent {r['spent_by_shortened_ones']}")
+    for half_name, part in results.get("numbers_in_other_notations", {}).items():
+        if half_name != "places":
+            yield (f"\nNumbers in the notations of {len(results['numbers_in_other_notations']['places'])} places, {half_name}: {part['readings']:,} readings of "
+                   f"{part['columns']:,} columns in {part['tables']} tables\n  right {part['right']:,}, told as unclear {part['told_as_unclear']}, wrong without "
+                   f"a word {part['wrong_without_a_word']}; right when the mark is given {part['right_when_the_mark_is_given']:,}")
+    for half_name, part in results.get("changes_marked_by_people", {}).items():
+        if half_name == "by_series":
+            continue
+        yield f"\nLasting changes, {half_name}: {part['series']} series marked by people"
         for name, s in part["scores"].items():
-            yield f"  {name:<26} F1 {s['f1']:.3f}  covering {s['covering']:.3f}"
+            yield f"  {name:<32} " + "   ".join(f"{words} {s[m]:.3f} [{s[f'{m}_ci95'][0]:.2f}, {s[f'{m}_ci95'][1]:.2f}]" for m, words in (("f1", "F1"), ("covering", "covering")))
+        for level, told in part["told"].items():
+            yield (f"  {level:<7} tells {told['changes']} changes, {told['of_them_within_5_points_of_a_mark']} within 5 points of a mark; a change where most people "
+                   f"see one {cell(told['a_change_where_most_people_see_one'])}, where most see none {cell(told['a_change_where_most_people_see_none'])}")
+    if made := results.get("changes_in_made_series"):
+        yield "\nMade series in which a change is told (with a jump: near it)"
+        for kind, levels in made.items():
+            yield f"  {kind:<82}" + "  ".join(f"{level} {cell(found):<19}" for level, found in levels.items())
     for half_name, part in results.get("anomalies", {}).items():
         yield f"\nAnomalies, {half_name}: {part['series']} series, {part['windows']} labelled windows"
         for name, m in part["methods"].items():

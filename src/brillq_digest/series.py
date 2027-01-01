@@ -1,41 +1,55 @@
-"""Profiling a time series: level, trend, seasonality, shifts, anomalies, recent change, shape."""
+"""Profiling a time series: level, trend, seasonality, lasting changes, anomalies, recent change, shape."""
 
 from __future__ import annotations
 
 import math
-from bisect import bisect_left, insort
-from collections.abc import Sequence
+from bisect import bisect_left
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from itertools import accumulate, pairwise
 from typing import Any
 
+from .changes import from_pieces, lasting_changes
 from .load import (
     Columns,
     Table,
     datetimes,
-    is_missing,
+    day_order,
     label,
     load_table,
-    numbers,
+    open_date,
+    read_columns,
     spacing,
     timestamp,
     zone,
 )
+from .notation import Numbers, is_missing
 from .stats import (
     best_period,
     fmt,
-    level_shifts,
     mad,
     mean,
     quantile,
     rdp,
+    rolling_median,
     std,
     theil_sen,
     usual_distance,
 )
-from .tokens import NAME_TOKENS, call, count_tokens, name_some, outside, shorten, within
+from .tokens import (
+    ESTIMATE,
+    NAME_TOKENS,
+    Tokens,
+    call,
+    fitted,
+    most_tokens,
+    name_some,
+    outside,
+    shorten,
+)
 
 LEAST = 200  # tokens in which one of several series is told
+_PACES = (("year", 365.2425), ("day", 1.0), ("hour", 1 / 24), ("minute", 1 / 1440), ("second", 1 / 86400))  # in days
 _SEASONS = {  # step in seconds -> candidate periods (in steps) and their names
     60: [(60, "hour"), (1440, "day")],
     300: [(12, "hour"), (288, "day"), (2016, "week")],
@@ -52,19 +66,6 @@ def _label(moment: datetime | None, index: int) -> str:
     return f"#{index}" if moment is None else label(moment)
 
 
-def _rolling_median(values: Sequence[float], window: int) -> list[float]:
-    half = window // 2
-    inside = sorted(values[:half])
-    out = []
-    for i in range(len(values)):
-        if i + half < len(values):
-            insort(inside, values[i + half])
-        if i > half:
-            del inside[bisect_left(inside, values[i - half - 1])]
-        out.append(quantile(inside, 0.5))
-    return out
-
-
 def _change(after: float, before: float, scale: float) -> float:
     """Relative change; not a number from a level that is zero apart from rounding."""
     return (after - before) / abs(before) if abs(before) > 1e-9 * scale else math.nan
@@ -76,19 +77,6 @@ def _level(values: Sequence[float]) -> float:
     median = quantile(ordered, 0.5)
     reach = 4 * 1.4826 * mad(ordered)
     return mean([min(max(v, median - reach), median + reach) for v in values])
-
-
-def _sharpen(values: Sequence[float], index: int, reach: int, span: int) -> int:
-    """The split within ``reach`` of ``index`` that best divides the values around it into two levels."""
-    start, end = max(0, index - span), min(len(values), index + span)
-    sums = [0.0, *accumulate(values[start:end])]
-    n = end - start
-
-    def between(cut: int) -> float:
-        left = cut - start
-        return (sums[left] / left - (sums[n] - sums[left]) / (n - left)) ** 2 * left * (n - left)
-
-    return max(range(max(start + 1, index - reach), min(end - 1, index + reach) + 1), key=between)
 
 
 def _without_season(values: Sequence[float], positions: Sequence[int], period: int) -> list[float]:
@@ -105,6 +93,18 @@ def _without_season(values: Sequence[float], positions: Sequence[int], period: i
     return [value - usual[position % period] + middle for position, value in zip(positions, values)]
 
 
+def _is_rhythm(xs: Sequence[float], ys: Sequence[float], adjusted: Sequence[float], period: int) -> bool:
+    """Whether the values repeat, and did not just go up and down between a few levels, which looks alike from afar. A
+    rhythm brings them closer to straight pieces than more pieces do, or it shows in what the pieces leave as well."""
+    def left(values: list[float], fitted: int) -> float:  # every figure taken from the values brings them closer by chance
+        return mean([abs(v) for v in values]) / math.sqrt(max(1, len(values) - fitted))
+
+    with_it, without = lasting_changes(xs, adjusted), lasting_changes(xs, ys)
+    plain = from_pieces(xs, ys, without)
+    return (left(from_pieces(xs, adjusted, with_it), 2 * len(with_it) + 2 + period) < left(plain, 2 * len(without) + 2)
+            or best_period(plain, [period]) is not None)
+
+
 def _anomalies(values: Sequence[float], near: int, size: float) -> list[tuple[int, float, int]]:
     """Points at least five robust standard deviations away from the median of the points around them, the
     farthest first. The window is a tenth of the series (13 to 10,000 points), because the median of a narrower
@@ -114,7 +114,7 @@ def _anomalies(values: Sequence[float], near: int, size: float) -> list[tuple[in
     anomaly: what the values usually move from one point to the next is taken for usual too. ``size`` is how large
     the values were before the trend was taken out: what is tiny next to it is rounding."""
     n, half = len(values), max(6, min(len(values) // 20, 5000))
-    middles = _rolling_median(values, 2 * half + 1)
+    middles = rolling_median(values, 2 * half + 1)
     rounding = 1e-9 * size
     move = 1.4826 / math.sqrt(2) * quantile(sorted(abs(b - a) for a, b in pairwise(values)), 0.5)
     scores = [0.0] * n
@@ -137,14 +137,21 @@ def _anomalies(values: Sequence[float], near: int, size: float) -> list[tuple[in
 
 
 def profile_series(
-    values: Sequence[Any],
+    values: Sequence[Any] | Numbers,
     times: Sequence[Any] | None = None,
     *,
     name: str = "series",
     key_points: int = 12,
+    sensitivity: str = "normal",
+    decimal: str | None = None,
+    day_first: bool | None = None,
 ) -> dict[str, Any]:
-    """Machine-readable profile of one series. ``times`` are datetimes or date strings."""
-    parsed, _ = numbers(list(values))
+    """Machine-readable profile of one series. ``times`` are datetimes or date strings. ``sensitivity`` tells how
+    plain a lasting change has to be to be told: "low", "normal" or "high". For texts that can be read either way,
+    ``decimal`` is the mark before the decimals, "." or ",", and ``day_first`` the order in dates such as
+    01/02/2026."""
+    read = values if isinstance(values, Numbers) else read_columns({name: list(values)}, decimal)[name]
+    parsed = read.finite
     ts: list[datetime] = []
     if times is None:
         ys = [v for v in parsed if v is not None]
@@ -152,7 +159,7 @@ def profile_series(
         times = list(times)
         if len(times) != len(parsed):
             raise ValueError(f"{name}: {len(parsed)} values but {len(times)} times")
-        moments, readable = datetimes(times)
+        moments, readable = datetimes(times, day_first)
         written = next((t for t in times if not is_missing(t)), None)
         if not readable and written is not None:
             raise ValueError(f"the times hold no dates that can be read (the first is {str(written)[:40]!r})")
@@ -161,7 +168,8 @@ def profile_series(
         ts, ys = [m for m, _ in pairs], [v for _, v in pairs]
     n = len(ys)
     missing = len(parsed) - n
-    out: dict[str, Any] = {"name": name, "points": n, "missing": missing}
+    out: dict[str, Any] = {"name": name, "points": n, "missing": missing, "unit": read.unit, "unclear": read.doubt,
+                           "unclear_dates": None if times is None or day_first is not None else open_date(times)}
     if n == 0:
         return out
     has_time = bool(ts)
@@ -214,34 +222,27 @@ def profile_series(
             found = best_period(ys, candidates)
             if found:
                 out["season"] = {"period": found[0], "strength": found[1], "name": names.get(found[0])}
+    period = out.get("season", {}).get("period")
+    positions = steps.positions if steps and step else list(range(n))
+    adjusted = _without_season(ys, positions, period) if period else ys
+    if period and not _is_rhythm(xs, ys, adjusted, period):
+        del out["season"]
+        period, adjusted = None, ys
+    lasting = lasting_changes(xs, adjusted, sensitivity)
+    span = max(10, period or 0, n // 20)  # the points on each side that tell the levels before and after
+    out["changes"] = []
+    for a, change, b in zip([0, *(c.at for c in lasting)], lasting, [*(c.at for c in lasting[1:]), n]):
+        at = change.at
+        if change.kind == "level":
+            before, after = _level(adjusted[max(a, at - span) : at]), _level(adjusted[at : min(b, at + span)])
+        else:
+            before, after = (theil_sen(xs[i:j], adjusted[i:j]) * (86400 if has_time else 1) for i, j in ((a, at), (at, b)))
+        out["changes"].append({"at": _label(ts[at] if has_time else None, at), "index": at, "kind": change.kind,
+                               "before": before, "after": after, "strength": change.strength})
     smooth: list[float] = ys
     if n >= 20:
-        period = out.get("season", {}).get("period")
-        adjusted = list(ys)
-        positions = steps.positions if steps and step else list(range(n))
-        if period:
-            adjusted = _without_season(ys, positions, period)
-        adj_sorted = sorted(adjusted)
-        center0 = quantile(adj_sorted, 0.5)
-        scale0 = 1.4826 * mad(adj_sorted) or std(adjusted) or 1.0
-        clipped = [min(max(v, center0 - 4 * scale0), center0 + 4 * scale0) for v in adjusted]
-        width = max(10, period or 0, n // 20)  # a lasting shift shows in many points, above all when it is small
-        work, factor = clipped, 1
-        if n > 4000:
-            factor = math.ceil(n / 2000)
-            work = [mean(clipped[i : i + factor]) for i in range(0, n, factor)]
-            width = max(5, width // factor)
-        shifts = []
-        for cut in level_shifts(work, width):
-            idx = min(n - 1, cut * factor)
-            span = width * factor
-            idx = _sharpen(clipped, idx, max(width // 2, 2) * factor, span)
-            before = _level(adjusted[max(0, idx - span) : idx])
-            after = _level(adjusted[idx : idx + span])
-            shifts.append({"at": _label(ts[idx] if has_time else None, idx), "before": before, "after": after})
-        out["shifts"] = shifts
         window = max(5, min((period or 12) + 1, 51))
-        smooth = _rolling_median(ys, window)
+        smooth = rolling_median(ys, window)
         # what is usual at this hour or in this month is no anomaly, and neither is the trend; three rounds are
         # needed to know the usual
         known = adjusted if period and positions[-1] >= 3 * period - 1 else ys
@@ -273,16 +274,24 @@ def _period_text(season: dict[str, Any], step: float | None) -> str:
     return f"every {period} points"
 
 
+def pace_of(profile: Mapping[str, Any]) -> tuple[str, float]:
+    """The unit in which slopes are told, and its length in days: the longest of which the series has at least three."""
+    if profile.get("start") is None:
+        return "point", 1.0
+    days = (timestamp(profile["end"]) - timestamp(profile["start"])) / 86400
+    return next(((unit, size) for unit, size in _PACES if days >= 3 * size), _PACES[-1])
+
+
 def _lines(profile: dict[str, Any], name: str, brevity: int = 0) -> list[str]:
     """The lines of the digest, the most important first. With more ``brevity`` the shape gets fewer points and
     then goes, fewer of the anomalies are listed, the recent change goes and the level loses its places."""
     n = profile["points"]
-    head = f"Series {name}: {n:,} points"
+    head = f"Series {name}{f' ({unit})' if (unit := profile.get('unit')) else ''}: {n:,} points"
     if profile.get("start") is not None:
         head += f", {_label(profile['start'], 0)} to {_label(profile['end'], n - 1)}{zone(profile['start'])}"
-    if profile.get("step_seconds"):
-        from .table import _step_label
+    from .table import _step_label, unclear
 
+    if profile.get("step_seconds"):
         head += f", every {_step_label(profile['step_seconds'])}" + ("" if profile["regular"] else " (irregular)")
         if profile.get("gaps"):
             head += f", {profile['gaps']} gaps ({profile['gap_points']} points missing)"
@@ -290,6 +299,9 @@ def _lines(profile: dict[str, Any], name: str, brevity: int = 0) -> list[str]:
         head += f", {profile['repeated_times']} repeated times"
     if profile.get("missing"):
         head += f", {profile['missing']} rows without a number" + (" or a date" if profile["start"] is not None else "")
+    for what in ("scale", "dates"):
+        if doubt := profile.get("unclear" if what == "scale" else "unclear_dates"):
+            head += f"; {what} unclear, {unclear(doubt)}"
     lines = [head + "."]
     if brevity < 6:
         lines.append(
@@ -299,20 +311,25 @@ def _lines(profile: dict[str, Any], name: str, brevity: int = 0) -> list[str]:
         )
     else:
         lines.append(f"Level: mean {fmt(profile['mean'])}, min {fmt(profile['min'])}, max {fmt(profile['max'])}.")
+    pace, days = pace_of(profile)
     trend = profile.get("trend")
     if trend:
-        rate = (f"{fmt(trend['per_day'])} per day" if trend["per_day"] is not None
-                else f"{fmt(trend['per_step'])} per point")
+        rate = (trend["per_step"] if trend["per_day"] is None else trend["per_day"]) * days
         change = "" if math.isnan(trend["change"]) else f", last tenth vs first tenth {trend['change']:+.1%}"
-        lines.append(f"Trend: {trend['direction']} (robust slope {rate}{change}).")
+        lines.append(f"Trend: {trend['direction']} (robust slope {fmt(rate)} per {pace}{change}).")
     if profile.get("season"):
         season = profile["season"]
         step = profile.get("step_seconds") if profile.get("regular") and not profile["repeated_times"] else None
         lines.append(f"Seasonality: repeats {_period_text(season, step)}, "
                      f"autocorrelation {season['strength']:.2f}.")
-    if profile.get("shifts"):
-        text = "; ".join(f"at {s['at']} {fmt(s['before'])} -> {fmt(s['after'])}" for s in profile["shifts"])
-        lines.append(f"Level shifts: {text}.")
+    changes = profile.get("changes", [])
+    plainest = sorted(changes, key=lambda c: -c["strength"])[: 8 if brevity < 2 else 5 if brevity < 4 else 3 if brevity < 6 else 1]
+    for kind, title, size in (("level", "Level shifts", 1.0), ("trend", f"Trend changes (per {pace})", days)):
+        told = [c for c in changes if c["kind"] == kind and c in plainest]
+        more = sum(c["kind"] == kind for c in changes) - len(told)
+        if told:
+            text = "; ".join(f"at {c['at']} {fmt(c['before'] * size)} -> {fmt(c['after'] * size)}" for c in told)
+            lines.append(f"{title}: {text}" + (f"; {more} more" if more else "") + ".")
     if profile.get("anomalies"):
         listed = profile["anomalies"][:6 if brevity < 4 else 3 if brevity < 6 else 1]
         text = "; ".join(f"{a['at']} {fmt(a['value'])} (z {a['z']:+.1f})" for a in listed)
@@ -341,26 +358,32 @@ def _told(profile: dict[str, Any], budget: float, name: str) -> str:
         size = f": {profile['points']:,} points."
         for brevity in range(7):
             text = "\n".join(_lines(profile, name, brevity))
-            if count_tokens(text) <= budget:
+            if most_tokens(text) <= budget:
                 return text
         while "\n" in text:
             text = text.rpartition("\n")[0]
-            if count_tokens(text) <= budget:
+            if most_tokens(text) <= budget:
                 return text
-    return f"Series {shorten(name, budget - count_tokens('Series' + size))}{size}"
+    return f"Series {shorten(name, budget - most_tokens('Series' + size))}{size}"
 
 
-def render_series(profile: dict[str, Any], budget: int = 500) -> str:
-    """Text digest in at most ``budget`` tokens, the name included: as much detail as they can hold. When not even
-    the shortest text fits, it is returned with a ``BudgetWarning``."""
-    return within(_told(profile, budget, profile["name"]), budget)
+def render_series(profile: dict[str, Any], budget: int = 500, *, tokens: Tokens = ESTIMATE) -> str:
+    """Text digest in at most ``budget`` tokens, the name included: as much detail as they can hold. ``tokens`` says how
+    to count them: see :func:`token_counter`. When not even the shortest text fits, it is returned with a
+    ``BudgetWarning``."""
+    return fitted(lambda room: _told(profile, room, profile["name"]), budget, tokens)
 
 
-def render_several(profiles: Sequence[dict[str, Any]], budget: int = 800, columns: Columns | None = None) -> str:
+def render_several(profiles: Sequence[dict[str, Any]], budget: int = 800, columns: Columns | None = None, *,
+                   tokens: Tokens = ESTIMATE) -> str:
     """Several series in one budget. Those that it has no room for are named. ``columns`` is the table that they
     come from: what it says next to its rows is told first."""
+    return fitted(lambda room: _all_told(profiles, room, columns), budget, tokens)
+
+
+def _all_told(profiles: Sequence[dict[str, Any]], budget: float, columns: Columns | None) -> str:
     if not profiles:
-        return within("No numeric columns to describe.", budget)
+        return "No numeric columns to describe."
     begin = ["\n".join(outside(columns.beside, columns.comment, 0.12 * budget))] if isinstance(columns, Table) else []
     names = call(p["name"] for p in profiles)
     fitting = max(1, min(len(profiles), int(budget) // LEAST))
@@ -369,27 +392,34 @@ def render_several(profiles: Sequence[dict[str, Any]], budget: int = 800, column
     listed = name_some(rest, 0.1 * budget)
     end = [f"{more}: {listed}" if listed else f"{more}."] if rest else []
     begin = [text for text in begin if text]
-    share = (budget - sum(count_tokens(text) + 2 for text in begin + end) - 2 * (fitting - 1)) // fitting
-    return within("\n\n".join([*begin, *(_told(p, share, names[str(p["name"])]) for p in profiles[:fitting]), *end]), budget)
+    share = (budget - sum(most_tokens(text) + 2 for text in begin + end) - 2 * (fitting - 1)) // fitting
+    return "\n\n".join([*begin, *(_told(p, share, names[str(p["name"])]) for p in profiles[:fitting]), *end])
 
 
 def digest_series(values: Sequence[Any], times: Sequence[Any] | None = None, *, name: str = "series",
-                  budget: int = 500) -> str:
-    """Profile a series and describe it in at most ``budget`` tokens, its name included."""
-    return render_series(profile_series(values, times, name=name), budget)
+                  budget: int = 500, tokens: Tokens = ESTIMATE, sensitivity: str = "normal", decimal: str | None = None,
+                  day_first: bool | None = None) -> str:
+    """Profile a series and describe it in at most ``budget`` tokens, its name included. ``sensitivity`` tells how
+    plain a lasting change has to be to be told: "low", "normal" or "high". ``tokens``, ``decimal`` and ``day_first``
+    are those of :func:`digest_table`."""
+    profile = profile_series(values, times, name=name, sensitivity=sensitivity, decimal=decimal, day_first=day_first)
+    return render_series(profile, budget, tokens=tokens)
 
 
-def numeric_columns(columns: Columns, time_column: str | None = None) -> list[str]:
-    return [name for name, values in columns.items() if name != time_column and numbers(values)[1] >= 0.95]
+def numeric_columns(numbers: Mapping[str, Numbers], time_column: str | None = None) -> list[str]:
+    return [name for name, read in numbers.items() if name != time_column and read.share >= 0.95]
 
 
 def digest_table_series(data: Any, time_column: str, value_columns: Sequence[str] | None = None,
-                        budget: int = 800) -> str:
-    """Describe several numeric columns of a table as time series over ``time_column``."""
+                        budget: int = 800, *, tokens: Tokens = ESTIMATE, sensitivity: str = "normal",
+                        decimal: str | None = None, day_first: bool | None = None) -> str:
+    """Describe several numeric columns of a table as time series over ``time_column``. The options are those of
+    :func:`digest_series`."""
     columns = load_table(data)
     for name in (time_column, *(value_columns or ())):
         if name not in columns:
             raise KeyError(f"no column {name!r}")
-    times = columns[time_column]
-    names = list(value_columns) if value_columns else numeric_columns(columns, time_column)
-    return render_several([profile_series(columns[name], times, name=name) for name in names], budget, columns)
+    times, numbers, order = columns[time_column], read_columns(columns, decimal), day_order(columns) if day_first is None else day_first
+    names = list(value_columns) if value_columns else numeric_columns(numbers, time_column)
+    profiles = [profile_series(numbers[name], times, name=name, sensitivity=sensitivity, day_first=order) for name in names]
+    return render_several(profiles, budget, columns, tokens=tokens)

@@ -7,7 +7,7 @@
 
 <h1 align="center">brillQ Digest</h1>
 
-<p align="center"><b>A 125,000-token table in under 500 tokens, with every number computed, not guessed.</b></p>
+<p align="center"><b>A 120,000-token table in under 500 tokens, with every number computed, not guessed.</b></p>
 
 <p align="center">
   <a href="https://github.com/brillQ-today/brillq-digest/actions/workflows/ci.yml"><img alt="Status of the tests on Linux, macOS and Windows" src="https://img.shields.io/github/actions/workflow/status/brillQ-today/brillq-digest/ci.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=tests%20on%20Linux%20%C2%B7%20macOS%20%C2%B7%20Windows"></a>
@@ -32,11 +32,15 @@
 <table>
   <tr>
     <td width="50%" valign="top"><b>🧮 Computed, not guessed</b><br>Ranges, quantiles, categories, correlations and outliers, worked out in code.</td>
-    <td width="50%" valign="top"><b>📈 Reads time series</b><br>Trend, season, sudden shifts and anomalies, with the moment each one happened.</td>
+    <td width="50%" valign="top"><b>📈 Reads time series</b><br>Trend, season, anomalies and lasting changes of level or pace, each with its moment.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>📏 Fits your token budget</b><br>You set the size, names included; the least important facts go first.</td>
-    <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, JSON, rows, columns or a data frame of pandas, Polars or Arrow. Nothing to configure.</td>
+    <td width="50%" valign="top"><b>🌍 Numbers from anywhere</b><br><code>1.234,56 €</code>, <code>12,5 %</code>, <code>(1 200)</code>: the whole column tells how to read them, and units are kept.</td>
+    <td width="50%" valign="top"><b>🚩 Says what is open</b><br>A scale, or an order of day and month, that the data does not settle is told, not guessed in silence.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>📏 Fits your token budget</b><br>You set the size, names included; the least important facts go first. Estimated, or counted with the tokenizer of your model.</td>
+    <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, JSON, rows, columns or a data frame of pandas, Polars or Arrow. Nothing to configure, and no value gets lost.</td>
   </tr>
 </table>
 
@@ -82,7 +86,8 @@ brillq-digest demo --report demo.html
 | Numbers are computed | — | ✅ | ✅ |
 | Shares of categories, dates, identifiers | the model counts | in part | ✅ |
 | Correlations and which group explains what | — | — | ✅ |
-| Trend, season, shifts and anomalies | — | — | ✅ |
+| Trend, season, anomalies and lasting changes | — | — | ✅ |
+| Numbers such as `1.234,56 €`, and a word when the scale is open | the model guesses | — | ✅ |
 | Fits a token budget you choose | — | — | ✅ |
 | Written for a language model | — | — | ✅ |
 
@@ -93,15 +98,17 @@ brillq-digest demo --report demo.html
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/measured-phone-dark.svg">
     <source media="(max-width: 700px)" srcset="docs/measured-phone-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
-    <img src="docs/measured-light.svg" alt="64,416 of 64,454 figures about public tables are right. Figures that are right (checked with pandas, SciPy and statsmodels, for 486 public tables): brillQ Digest 99.9%. Right rhythm named (225 hourly series that repeat every day or week): brillQ Digest 95.6%, highest autocorrelation peak 92.9%. Rhythm named where there is none (261 yearly series): brillQ Digest 2.7%, highest autocorrelation peak 27.2%. Unusual stretches told (61 that people marked in 34 series): brillQ Digest 63.9%, 3 standard deviations 63.9%. Mostly missed: lasting changes. Most people marked one in 20 of 25 series, and Digest names one in 3." width="100%">
+    <img src="docs/measured-light.svg" alt="67,034 of 67,072 figures about public tables are right. Figures that are right (checked with pandas, SciPy and statsmodels, for 486 public tables): brillQ Digest 99.9%. Numbers as 19 places of Europe write them (1,174 columns of 248 tables): read as the same numbers 99.1%, misread without a word 0.0%. Right rhythm named (225 hourly series that repeat every day or week): brillQ Digest 95.6%, highest autocorrelation peak 92.9%. Rhythm named where there is none (261 yearly series): brillQ Digest 1.9%, highest autocorrelation peak 27.2%. Lasting changes as people mark them (F1 score on 10 series, five people each): brillQ Digest 72.0%, bocpd, the best of 13 algorithms 66.4%, no change named at all 53.2%. Unusual stretches told (61 that people marked in 34 series): brillQ Digest 63.9%, 3 standard deviations 63.9%. Mostly missed: steps no larger than the usual spread of the values. In made-up series 1 in 5 is told." width="100%">
   </picture>
 </p>
 
-Every figure that brillQ Digest prints about 486 public tables, from [seaborn](https://github.com/mwaskom/seaborn-data), [Vega](https://github.com/vega/vega-datasets) and [R packages](https://github.com/vincentarelbundock/Rdatasets), was computed a second time with pandas, SciPy and statsmodels. The series come from the [M4 competition](https://github.com/Mcompetitions/M4-methods), [Numenta](https://github.com/numenta/NAB) and the [Alan Turing Institute](https://github.com/alan-turing-institute/TCPD), with marks that people made.
+Every figure that brillQ Digest prints about 486 public tables, from [seaborn](https://github.com/mwaskom/seaborn-data), [Vega](https://github.com/vega/vega-datasets) and [R packages](https://github.com/vincentarelbundock/Rdatasets), was computed a second time with pandas, SciPy and statsmodels. The same tables were then written by the rules that the [Unicode CLDR](https://cldr.unicode.org/) gives for 19 places of Europe. The series come from the [M4 competition](https://github.com/Mcompetitions/M4-methods), [Numenta](https://github.com/numenta/NAB) and the [Alan Turing Institute](https://github.com/alan-turing-institute/TCPD), with marks that people made.
 
-- **The figures are right, and they fit.** 64,416 of 64,454 agree in every printed digit. The 38 others come from three files in which `-` or `?` stands in a cell: a gap for Digest, a word for pandas. Every text keeps to a budget of 200, 400 or 800 tokens, counted with the tokenizer of GPT-4o. With names of 300 characters for the table and every column, all but one still do.
-- **A rhythm is found, and rarely made up.** The day or the week is named in 95.6% of the hourly series. Yearly series have no rhythm, and 2.7% get one by mistake. The highest peak of the autocorrelation gives one to 27.2%.
-- **What it misses.** Of the unusual stretches that people marked it tells 63.9%, as many as a rule of three standard deviations. Lasting changes are mostly missed: people see more than the rule does, so look at the curve too. More in [validation/README.md](validation/README.md).
+- **The figures are right, and they fit.** 67,034 of 67,072 agree in every printed digit. The 38 others come from three files in which `-` or `?` stands in a cell: a gap for Digest, a word for pandas. Every text keeps to a budget of 200, 400 or 800 tokens, counted with the tokenizer of GPT-4o. With names of 300 characters for the table and every column, 484 of 486 still do.
+- **Numbers keep their meaning.** From `1.234,50 €` to `1’234.5`, 99.1% of the columns are read as the same numbers. For the others Digest says that the scale is open. None is misread without a word.
+- **A rhythm is found, and rarely made up.** The day or the week is named in 95.6% of the hourly series. Yearly series have no rhythm, and 1.9% get one by mistake. The highest peak of the autocorrelation gives one to 27.2%.
+- **Lasting changes are told, with their moment.** Against the marks of five people on ten series kept aside, Digest scores 0.72 for F1 and 0.67 for covering. None of the 13 algorithms that the authors of the data compared gets above 0.66 in either. Ten series are few, so chance can have a part in this lead.
+- **What it misses.** Of the unusual stretches that people marked it tells 63.9%, as many as a rule of three standard deviations. A step no larger than the usual spread of the values is told in one case of five, and a short series that wanders gets changes that are none. So look at the curve too. More in [validation/README.md](validation/README.md).
 
 brillQ ran the measurement; the data, the labels and the reference tools are the work of others. [GitHub repeats it](https://github.com/brillQ-today/brillq-digest/actions/workflows/validation.yml) after every change of the code, and so can you: `python validation/run.py --check`. If you try the library on data of your own, [tell us what came out](https://github.com/brillQ-today/brillq-digest/issues/new?template=2-measurement.yml), good or bad.
 
@@ -109,7 +116,7 @@ brillQ ran the measurement; the data, the labels and the reference tools are the
 
 Pasting data into a prompt fails twice. Large data does not fit, or costs a fortune in tokens, and data that fits is read badly: models miscount, average in their head, overlook the one outlier and cannot see a weekly pattern in thousands of numbers.
 
-brillQ Digest does the reading in code. It computes what an analyst would look at first (types, ranges, distributions, categories, correlations, trends, seasonality, sudden shifts and outliers) and writes it as short, plain text that fits a token budget you choose. A table of about 125,000 tokens becomes a description of a few hundred, and every number in it is calculated from the data, not guessed by the model.
+brillQ Digest does the reading in code. It computes what an analyst would look at first (types, ranges, distributions, categories, correlations, trends, seasonality, lasting changes and outliers) and writes it as short, plain text that fits a token budget you choose. A table of about 120,000 tokens becomes a description of a few hundred, and every number in it is calculated from the data, not guessed by the model.
 
 Use it whenever an agent has to reason about a CSV file, a data frame or a time series.
 
@@ -117,14 +124,15 @@ Use it whenever an agent has to reason about a CSV file, a data frame or a time 
 
 What a digest contains:
 
-- 📋 **tables:** type of every column, missing values, distribution (quantiles, mean, standard deviation, outliers, skew, zeros), categories and their shares, date ranges and their regularity, correlations with the strong ones first, which category explains a numeric column, duplicate rows, and typical and extreme example rows;
-- 📈 **time series:** level, robust trend, seasonality, level shifts, anomalies, gaps, recent change and the shape of the curve as a dozen key points.
+- 📋 **tables:** type and unit of every column, missing values, distribution (quantiles, mean, standard deviation, outliers, skew, zeros), categories and their shares, date ranges and their regularity, correlations with the strong ones first, which category explains a numeric column, duplicate rows, and typical and extreme example rows;
+- 📈 **time series:** level, robust trend, seasonality, lasting changes of level and of pace, anomalies, gaps, recent change and the shape of the curve as a dozen key points;
+- 🔎 **how the data was read:** the decimal mark, values converted from another unit, numbers and dates that can mean two things, and what stands next to the rows.
 
 Every number in the digest is calculated from the data. The text fits a token budget you set, dropping the least important parts first. The budget covers the whole text, with its first line and every name in it. Names of tables and columns that are too long keep their beginning and their end. If not even the shortest digest fits, you hear about it: a `BudgetWarning` in Python, exit code 1 on the command line.
 
 ## 🧪 Example
 
-A 5,000-row CSV of orders (199 KB, about 125,000 tokens) becomes about 400 tokens:
+A 5,000-row CSV of orders (199 KB, about 120,000 tokens) becomes about 400 tokens:
 
 ```text
 orders.csv: 5,000 rows x 7 columns.
@@ -158,13 +166,37 @@ Shape of the rolling median (12 key points): 2025-01-01 443, 2025-01-01 17:00 40
 
 Both examples use the made-up data of the built-in demo (`brillq_digest.demo.orders_csv()` and `traffic_series()`), so they can be reproduced exactly.
 
+A lasting change can be a step or a turn of the trend. In the [monthly count of British drivers killed or seriously injured](https://github.com/alan-turing-institute/TCPD/tree/master/datasets/seatbelts) from 1969 to 1984, seat belts became compulsory at the end of January 1983:
+
+```text
+Level shifts: at 1973-11-01 2053 -> 1799; at 1983-02-01 1625 -> 1278.
+```
+
+The first step falls into the oil crisis of 1973.
+
+### 🌍 Numbers as people write them
+
+| In the file | In the digest |
+|---|---|
+| `18.250,0 kWh` · `987,4 kWh` | `Decimal comma: "18.250,0 kWh" is 18250.` and a column in `kWh` |
+| `0.8 MWh` among `750 kWh`, `640 kWh` | 800 kWh, and `1 converted from MWh` |
+| `(1 200,00)` in an account | -1200, and `1 in parentheses, read as negative` |
+| `1.234` · `2.500` · `9.800`, and nothing that decides | `Scale unclear in Betrag: "1.234" is read as 1234, could be 1.234.` |
+| `03/04/2026`, and nothing that decides | `Order of day and month unclear in day: "03/04/2026" is read as 2026-04-03, could be 2026-03-04.` |
+
+The last two lines go as soon as you answer them: `--decimal ,` and `--day-first`, or `decimal=","` and `day_first=True` in Python.
+
 ## 📦 Install
 
 ```bash
 pip install git+https://github.com/brillQ-today/brillq-digest
 ```
 
-Python 3.10 or newer, no dependencies. Data frames of pandas, Polars and Arrow are accepted but not required.
+Python 3.10 or newer, no dependencies. Data frames of pandas, Polars and Arrow are accepted but not required. To count tokens with a real tokenizer, install `tiktoken` as well; the extra `brillq-digest[tokens]` asks for the same:
+
+```bash
+pip install git+https://github.com/brillQ-today/brillq-digest tiktoken
+```
 
 Run `brillq-digest` without arguments for an overview and `brillq-digest --help` for every option. Output is coloured on a terminal (set `NO_COLOR=1` to switch that off). Wrong input gets a one-line message and exit code 2, not a traceback.
 
@@ -178,8 +210,12 @@ prompt_part = digest_table(rows, budget=600)                       # list of dic
 prompt_part = digest_series(values, timestamps, name="requests", budget=300)
 prompt_part = digest_table_series("traffic.csv", time_column="time", budget=900)
 
+digest_table("umsatz.csv", decimal=",", day_first=True)            # when the data itself leaves it open
+digest_series(values, timestamps, sensitivity="high")              # low, normal or high: which lasting changes are told
+digest_table(rows, budget=600, tokens="gpt-4o")                    # counted with its tokenizer instead of estimated
+
 from brillq_digest import profile_table, profile_series            # the same facts as a dict
-from brillq_digest import count_tokens                             # the estimate that the budget is measured with
+from brillq_digest import count_tokens                             # the tokens of any text, estimated or counted
 ```
 
 Command line:
@@ -187,6 +223,9 @@ Command line:
 ```bash
 brillq-digest table orders.csv --budget 600
 brillq-digest series traffic.csv --time time --value requests --budget 300
+brillq-digest table umsatz.csv --decimal , --day-first
+brillq-digest series traffic.csv --time time --sensitivity high
+brillq-digest table orders.csv --tokens gpt-4o
 brillq-digest table orders.csv --json
 curl -s https://api.example.com/orders | brillq-digest table -
 ```
@@ -199,16 +238,30 @@ JSON may be a list of objects or of lists, JSON Lines, an object of columns, or 
 
 ## 🧮 How the numbers are found
 
-- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing; in a column of words `none` is a word like any other. Comment lines (`#`) above the header of a CSV file are no rows. A column is read with one order of day and month; when every date fits both, the day comes first. Dates with different time zones are given in UTC. Infinite values are counted and left out of the statistics.
-- **Outliers** in tables lie more than three interquartile ranges beyond the quartiles.
+- **Column types** are detected per column: numbers, dates, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing; in a column of words `none` is a word like any other. Comment lines (`#`) above the header of a CSV file are no rows. Infinite values are counted and left out of the statistics. A column that counts up, or numbers that only name things, are identifiers; their first and last value is told.
+- **Numbers** are read by the column as a whole, because one value settles the others: after `1.234,5` the comma stands before the decimals in every cell. Thousands may be set apart with points, commas, spaces or apostrophes. Currencies, percent signs and units may stand before or after the number, and the column keeps them; a line of units below the header is read as such. Values in kWh and MWh, or in K and M, are brought to one unit, and the digest says how many. When no value of a column settles it, the other columns of the table do. When they do not either, a file with semicolons is taken to come from a country that writes a comma before the decimals, any other number is read as a program would read it, and the digest says what else it could be.
+- **Dates** are read in ISO and the common orders of day and month, a column in one order. When every date fits both, the other columns decide, then you; otherwise the day comes first and the digest says that it is open. Dates with different time zones are given in UTC.
+- **Outliers** in tables lie more than three interquartile ranges beyond the quartiles. The digest gives their number, the limit and the three farthest.
 - **Trend** is the Theil-Sen slope, the median of the slopes between all pairs of points, which outliers do not pull.
-- **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data). The curve has to dip and rise again, so neighbours that are alike are not taken for a rhythm.
-- **Level shifts** compare the median of a window after each point with the median of the window before it, on data with the seasonal pattern removed and extreme values clipped. The window is a twentieth of the series, at least one period and ten points; a jump counts when it is far beyond the typical difference.
+- **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data). The curve has to dip and rise again, so neighbours that are alike are not taken for a rhythm, and neither are levels that go up and down.
+- **Lasting changes** are the joints between straight lines. The series without its season and its extreme values is laid out in as many straight pieces as it supports, by least squares. A joint counts when one line through both pieces would leave clearly more behind than two, allowing for the length of the pieces and for how much neighbouring points resemble each other, and when the move is large enough to be seen in the whole. A step between two parallel pieces is a level shift, a bend a change of trend. `sensitivity` says how plain a change has to be: `low` tells few and sure ones, `high` also those that many people would pass over. A budget that has no room for all keeps the plainest ones and gives the number of the others.
 - **Anomalies** are points at least five robust standard deviations away from the median of the points around them, a tenth of the series, without the trend and the seasonal pattern. What nine of ten points stay within counts as usual. Neighbouring points are one event, told by the farthest of them.
 - **Shape** keeps the points of the rolling median that best preserve the curve (Ramer-Douglas-Peucker).
 - **Group effects** report when a category explains at least 10% of the variance of a numeric column, also after allowing for the number of categories.
 
-- **Tokens** are estimated by cutting the text about as tokenizers do, rather a few too many than too few. A digest has about two characters per token, prose about four, so a fixed number of characters would not do. The estimate follows the tokenizers of OpenAI. Models that read every digit as a token of its own, such as Gemma, Qwen and Ministral, can need a quarter more, so leave them some room.
+## 🔢 Counting tokens
+
+A digest has about two characters per token, prose about four, so a fixed number of characters would not do. `tokens=` in Python and `--tokens` on the command line say how to count:
+
+| | For | Needs |
+|---|---|---|
+| `estimate`, the default | GPT-4o, GPT-5 and other models that read numbers in groups of three digits, such as gpt-oss and Granite | nothing |
+| `digits` | models that read every digit as a token, such as Gemma, Qwen and Mistral; a digest takes about a fifth more there | nothing |
+| `gpt-4o`, `o200k_base`, `cl100k_base` … | the models of OpenAI | the package `tiktoken`, which downloads the table of an encoding once from OpenAI |
+| the path of a `tokenizer.json` | any open model | the package `tokenizers` |
+| a function from a text to a number, in Python | any other model, for example by asking the API of its provider | |
+
+The estimate cuts a text where the tokenizer of GPT-4o cuts it, so numbers, spaces and punctuation are exact, and only the words are guessed. On digests of public tables it is off by 2% on average. Because it can be too low, a digest is laid out with a more careful count, which leaves a tenth to a fifth of the budget unused. With a tokenizer that you name, the digest fills the budget and keeps to it exactly.
 
 ## 🤖 Agent Skill
 
@@ -219,6 +272,8 @@ JSON may be a list of objects or of lists, JSON Lines, an object of columns, or 
 - One table at a time; joins and pivots are up to you.
 - Columns with mixed types are described by their dominant type.
 - In a series that grows many times over, ordinary swings near its end can look unusual. Digest the logarithm of such values.
+- A series that wanders, such as a price, has stretches that look like lasting changes, and short ones more so. A step as small as the usual spread of the values is mostly not told. `--sensitivity` moves the limit in either direction.
+- A column of numbers such as `1.234` can be thousands or decimals. Digest says so; only you can settle it.
 - Seasonality without a time column is searched up to a period of 400 points, in series longer than 3,000 points on the latest 3,000.
 
 ## 🧰 The brillQ family

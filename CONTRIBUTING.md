@@ -11,8 +11,8 @@ Problems, ideas, measurements and pull requests are welcome, in English or Polis
 
 ## Good places to start
 
-- **Files that are read wrongly**: dates, numbers, separators and encodings from other countries (`load.py`).
-- **A pattern that a person sees in the data and the digest does not mention**, or one that it claims and that is not there (`series.py`).
+- **Files that are read wrongly**: numbers and units from other countries (`notation.py`), dates, separators and encodings (`load.py`).
+- **A pattern that a person sees in the data and the digest does not mention**, or one that it claims and that is not there (`series.py`, and `changes.py` for lasting changes).
 - **A figure that differs from another tool**, with both results.
 
 ## Set up
@@ -47,7 +47,7 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 ## What we look for
 
 - **A test that fails without your change**, with data that you made up or that may be published.
-- **No dependencies.** The library uses the standard library only. Tools for tests and style belong in the `dev` group of `pyproject.toml`.
+- **No dependencies.** The library uses the standard library only; `tiktoken` and `tokenizers` are imported when somebody asks for them with `--tokens`. Tools for tests and style belong in the `dev` group of `pyproject.toml`.
 - **Messages that a person can act on.** Wrong input gets one line that says what to do and exit code 2, not a traceback.
 - **Honest figures.** A number in the README comes from a run that others can repeat, and it says on which data.
 - **Plain words** in names, messages and documents.
@@ -56,12 +56,14 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 
 | | |
 |---|---|
+| [`changes.py`](src/brillq_digest/changes.py) | Lasting changes of a series: where its level or its trend breaks, and how sure that is |
 | [`cli.py`](src/brillq_digest/cli.py) | Command line interface |
-| [`load.py`](src/brillq_digest/load.py) | Loading tables from CSV, JSON, lists of rows, column dicts or data frames, and reading values |
-| [`series.py`](src/brillq_digest/series.py) | Profiling a time series: level, trend, seasonality, shifts, anomalies, recent change, shape |
+| [`load.py`](src/brillq_digest/load.py) | Loading tables from CSV, JSON, lists of rows, column dicts or data frames, and reading dates |
+| [`notation.py`](src/brillq_digest/notation.py) | Reading numbers as people write them: decimal marks, groups of thousands, currencies and units |
+| [`series.py`](src/brillq_digest/series.py) | Profiling a time series: level, trend, seasonality, lasting changes, anomalies, recent change, shape |
 | [`stats.py`](src/brillq_digest/stats.py) | Numeric helpers, standard library only |
 | [`table.py`](src/brillq_digest/table.py) | Profiling a table: one summary per column, relationships between columns, example rows |
-| [`tokens.py`](src/brillq_digest/tokens.py) | How many tokens a text takes, estimated without a tokenizer |
+| [`tokens.py`](src/brillq_digest/tokens.py) | How many tokens a text takes, estimated without a tokenizer or counted with one, and texts that keep to a number of them |
 | [`visual.py`](src/brillq_digest/visual.py) | The picture and the report of a digest: the data as it is, with what the digest says about it written on top |
 | [`validation/`](validation) | measurements on data made by others |
 | [`skills/`](skills) | the skill that teaches coding agents to use the library |

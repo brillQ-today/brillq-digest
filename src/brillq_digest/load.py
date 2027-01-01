@@ -7,22 +7,19 @@ import csv
 import io
 import itertools
 import json
-import math
 import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-MISSING = {"", "na", "n/a", "nan", "null", "none", "-", "--", "?", "#n/a", "nat"}  # in any spelling
-AS_WRITTEN = {"", "NA", "N/A", "n/a", "#N/A", "NaN", "nan", "NULL", "null", "None", "NaT", "-", "--", "?"}
+from .notation import ENOUGH, Numbers, is_missing, no_value, plain_number, read_numbers, unit_of
+
 TRUE = {"true", "yes", "y", "t", "tak"}
 FALSE = {"false", "no", "n", "f", "nie"}
-_EN_GROUPED = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
-_PL_NUMBER = re.compile(r"^[+-]?\d{1,3}([ \u00a0\u202f]\d{3})*(,\d+)?$|^[+-]?\d+,\d+$")
 _CLOCK = r"(\d{1,2}):(\d\d)(?::(\d\d)(?:[.,](\d+))?)?\s*([ap]\.?m\.?)?\s*(z|utc|[+-]\d\d(?::?\d\d)?)?"
 _DATE = re.compile(rf"(\d{{1,4}})([-./])(\d{{1,2}})\2(\d{{1,4}})(?:(?:t|,?\s+){_CLOCK})?", re.I)
 _COMPACT = re.compile(r"(\d{4})(\d\d)(\d\d)(?:t(\d\d):?(\d\d)(?::?(\d\d)(?:[.,](\d+))?)?(z|[+-]\d\d(?::?\d\d)?)?)?", re.I)
@@ -38,11 +35,13 @@ Field = tuple[Any, ...]  # the keys that lead to a value: ("customer", "city")
 
 class Table(Columns):
     """Columns by name, and what the data says outside of its rows: ``beside`` holds the fields that an answer in
-    JSON has next to its one list of rows, ``comment`` the lines that stand above the header of a CSV file."""
+    JSON has next to its one list of rows, ``comment`` the lines that stand above the header of a CSV file and
+    ``units`` the line of units below it."""
 
-    def __init__(self, columns: Columns, beside: Mapping[str, Any] | None = None, comment: str = "") -> None:
+    def __init__(self, columns: Columns, *, beside: Mapping[str, Any] | None = None, comment: str = "",
+                 units: Mapping[str, str] | None = None, delimiter: str = "") -> None:
         super().__init__(columns)
-        self.beside, self.comment = dict(beside or {}), comment
+        self.beside, self.comment, self.units, self.delimiter = dict(beside or {}), comment, dict(units or {}), delimiter
 
 
 def load_table(data: Any, *, delimiter: str | None = None) -> Columns:
@@ -206,7 +205,7 @@ def _json_columns(values: list[Any]) -> Columns:
         if tables:
             around = _from_objects([{name: value for name, value in rows.items() if name != tables[0]}])
             said = {name: value for name, (value,) in around.items() if not is_missing(value) and value not in ("[]", "{}")}
-            return Table(_from_objects(lists[tables[0]]), said)
+            return Table(_from_objects(lists[tables[0]]), beside=said)
         rows = [rows]
     if len(values) > 1 and all(isinstance(page, list) and all(isinstance(row, dict) for row in page) for page in rows):
         rows = [row for page in rows for row in page]  # answers of an API, page after page
@@ -236,7 +235,7 @@ def _above_header(text: str, delimiter: str | None) -> int:
     if not comment or not marks:
         return 0
     if any(comment.count(mark) == below.count(mark) for mark in marks) and (
-            comment[1:2] != " " or any(_number(field, "plain") is not None for field in re.split(r"[,;\t|]", below))):
+            comment[1:2] != " " or any(plain_number(field) is not None for field in re.split(r"[,;\t|]", below))):
         return above
     return start
 
@@ -273,7 +272,19 @@ def parse_csv(text: str, delimiter: str | None = None) -> Columns:
             _check_quotes(text, delimiter, rows[-1][-1], whole.count("\n", 0, begin))
     finally:
         csv.field_size_limit(limit)
-    return Table(_columns(rows[0], rows[1:]) if rows else {}, comment=comment)
+    columns = _columns(rows[0], rows[1:]) if rows else {}
+    units = _units(columns)
+    return Table({name: values[1:] for name, values in columns.items()} if units else columns, comment=comment, units=units, delimiter=delimiter)
+
+
+def _units(columns: Columns) -> dict[str, str]:
+    """The units in the first row, as the files of measuring devices have them below the header: every cell of it
+    holds a unit, or nothing, and below the units stand numbers."""
+    first = {name: values[0] for name, values in columns.items() if len(values) > 2}
+    units = {name: unit for name, cell in first.items() if (unit := unit_of(cell))}
+    fine = units and all(name in units or no_value(cell) for name, cell in first.items())
+    numeric = [name for name in units if units[name] != "UTC"] if fine else []
+    return units if numeric and all(read_numbers(columns[name][1:]).share >= 0.95 for name in numeric) else {}
 
 
 def _check_quotes(text: str, delimiter: str, last: str, above: int) -> None:
@@ -299,67 +310,26 @@ def _columns(header: Sequence[Any], body: Iterable[Sequence[Any]]) -> Columns:
                      for i, name in enumerate(names))
 
 
-def is_missing(value: Any, among_words: bool = False) -> bool:
-    """Whether a value stands for a missing one. ``among_words``, only the spellings that programs write count,
-    because "none" can be a treatment there and "Na" sodium; among numbers or dates neither can be a value."""
-    if value is None:
-        return True
-    if isinstance(value, str):
-        return value.strip() in AS_WRITTEN if among_words else value.strip().lower() in MISSING
-    if type(value).__name__ in ("NaTType", "NAType"):  # pandas
-        return True
-    try:
-        return bool(value != value)
-    except Exception:
-        return False
-
-
 def numbers(values: Sequence[Any]) -> tuple[list[float | None], float]:
     """Values as finite floats (None when missing, infinite or not a number) and the share that parsed."""
-    parsed, share = read_numbers(values)
-    return [None if v is None or math.isinf(v) else v for v in parsed], share
+    read = read_numbers(values)
+    return read.finite, read.share
 
 
-def read_numbers(values: Sequence[Any]) -> tuple[list[float | None], float]:
-    """Like ``numbers``, with infinite values kept."""
-    missing = [is_missing(v) for v in values]
-    present = len(values) - sum(missing)
-    if not present:
-        return [None] * len(values), 0.0
-    best: tuple[float, list[float | None]] = (-1.0, [])
-    for mode in ("plain", "en", "pl"):
-        parsed = [None if gone else _number(v, mode) for v, gone in zip(values, missing)]
-        share = sum(1 for v in parsed if v is not None) / present
-        if share > best[0]:
-            best = (share, parsed)
-        if share == 1.0:
-            break
-    return best[1], best[0]
-
-
-def _number(value: Any, mode: str) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        try:
-            return float(value)
-        except OverflowError:
-            return math.inf if value > 0 else -math.inf
-    text = str(value).strip().replace("%", "").strip()
-    try:
-        if mode == "plain":
-            return float(text) if "_" not in text else None
-        if mode == "en":
-            if _EN_GROUPED.match(text):
-                return float(text.replace(",", ""))
-            return float(text) if "," not in text and "_" not in text else None
-        if mode == "pl":
-            if _PL_NUMBER.match(text):
-                return float(re.sub(r"[ \u00a0\u202f]", "", text).replace(",", "."))
-            return float(text) if text.lstrip("+-").isdigit() else None
-    except ValueError:
-        return None
-    return None
+def read_columns(columns: Columns, decimal: str | None = None) -> dict[str, Numbers]:
+    """The numbers of every column. ``decimal`` is the mark before the decimals ("." or ",") where a column leaves
+    it open. Without it, such a column is read like the others of its table."""
+    if decimal not in (None, ".", ","):
+        raise ValueError(f"the decimal mark is '.' or ',', not {decimal!r}")
+    likely = "," if getattr(columns, "delimiter", "") == ";" else ""  # which files have where the comma is the decimal mark
+    found = {name: read_numbers(values, decimal or "", likely) for name, values in columns.items()}
+    marks = {read.mark for read in found.values() if read.mark and read.share >= ENOUGH and not read.doubt}
+    if len(marks) == 1:
+        usual = marks.pop()
+        found |= {name: read_numbers(columns[name], usual) for name, read in found.items() if read.doubt}
+    if isinstance(columns, Table):
+        found |= {name: replace(found[name], unit=unit) for name, unit in columns.units.items() if not found[name].unit}
+    return found
 
 
 def _moment(year: int, month: int, day: int, clock: Sequence[str | None]) -> datetime | None:
@@ -412,30 +382,49 @@ def to_datetime(value: Any, day_first: bool = True) -> datetime | None:
     return None
 
 
-def _day_first(values: Iterable[Any]) -> bool:
-    """The order of day and month in a column: what most of the values that leave no doubt say, else day first."""
+def _day_first(values: Iterable[Any]) -> bool | None:
+    """The order of day and month in a column: what most of the values that leave no doubt say, None without any."""
     day = month = 0
     for value in values:
         match = _DAY_MONTH.match(value.strip()) if isinstance(value, str) else None
         if match:
             day += int(match[1]) > 12
             month += int(match[3]) > 12
-    return day >= month
+    return day >= month if day or month else None
 
 
-def datetimes(values: Sequence[Any]) -> tuple[list[datetime | None], float]:
-    """Values as datetimes, read with one order of day and month, and the share that parsed. Times with
-    different offsets are given in UTC (a time without an offset counts as UTC)."""
+def day_order(columns: Columns) -> bool | None:
+    """The order of day and month that the columns of a table agree on. True is the day first."""
+    first = {name: next((value for value in values if not is_missing(value)), None) for name, values in columns.items()}
+    found = {_day_first(columns[name]) for name, value in first.items() if isinstance(value, str) and _DAY_MONTH.match(value.strip())} - {None}
+    return found.pop() if len(found) == 1 else None
+
+
+def open_date(values: Iterable[Any]) -> tuple[str, str, str] | None:
+    """A date of a column in which nothing tells the order of day and month: as it is written, as it is read, and
+    what it can be too."""
+    values = list(values)
+    for value in values if _day_first(values) is None else ():
+        if isinstance(value, str) and (match := _DAY_MONTH.match(value.strip())) and int(match[1]) != int(match[3]):
+            read, other = to_datetime(value), to_datetime(value, day_first=False)
+            return (value.strip(), label(read), label(other)) if read and other else None
+    return None
+
+
+def datetimes(values: Sequence[Any], day_first: bool | None = None) -> tuple[list[datetime | None], float]:
+    """Values as datetimes, read with one order of day and month, and the share that parsed. ``day_first`` is the
+    order when the values leave it open. Times with different offsets are given in UTC (a time without an offset
+    counts as UTC)."""
     present = [v for v in values if not is_missing(v)]
     if not present:
         return [None] * len(values), 0.0
-    day_first = _day_first(present)
+    order = next((found for found in (_day_first(present), day_first) if found is not None), True)
     known: dict[str, datetime | None] = {}
     parsed: list[datetime | None] = []
     for value in values:
         if isinstance(value, str):
             if value not in known:
-                known[value] = to_datetime(value, day_first)
+                known[value] = to_datetime(value, order)
             parsed.append(known[value])
         else:
             parsed.append(None if is_missing(value) else to_datetime(value))

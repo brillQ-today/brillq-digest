@@ -13,3 +13,5 @@ coverage.json
 coverage-data/
 coverage-page/
 htmlcov/
+/answers/
+validation/.cache/

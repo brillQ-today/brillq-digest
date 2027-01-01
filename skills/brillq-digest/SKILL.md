@@ -14,6 +14,7 @@ Do not read thousands of raw rows. Compute a digest and reason from it.
 1. For a table: `brillq-digest table data.csv --budget 600`. It also reads JSON and JSON Lines, and `-` reads from a pipe.
 2. For time series (a time column and numeric columns): `brillq-digest series data.csv --time <time column> --budget 800`
    Add `--value <column>` to focus on specific columns.
+   The budget covers the whole text. Exit code 1 means that not even the shortest digest fits: raise `--budget`.
 3. Read the digest. Quote its numbers as they are; they are computed from the full data.
 4. When a question needs more than the digest (a specific row, a filter, a group total), compute it with code on the file instead of estimating.
 5. Use `--json` when a program needs the full profile.

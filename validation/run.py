@@ -7,7 +7,7 @@ Four questions, with the measures fixed before the first run:
 
 1. Figures. Every figure in the printed text is read and computed again from the file with pandas, NumPy, SciPy
    and statsmodels (``figures.py``). Also: how many tokens of a real tokenizer (o200k_base) a digest takes when
-   it is asked for 200, 400 or 800.
+   it is asked for 200, 400 or 800, and when every name in the data is at least 300 characters long.
 2. Level shifts against people. The Turing Change Point Dataset: five people marked every change they saw in each
    series. F1 and covering as its authors define them, with their margin of 5 points, next to their own results
    for 14 algorithms with default settings on the same series.
@@ -44,6 +44,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import answers
 import numpy as np
 from figures import AT, NUMBER, Figure, series_figures, table_figures
 from rs_bpe.bpe import openai
@@ -86,7 +87,7 @@ SOURCES: dict[str, dict[str, Any]] = {
         "name": "M4 competition (Makridakis, Spiliotis and Assimakopoulos)", "url": "https://github.com/Mcompetitions/M4-methods",
         "commit": "6c1067e5a57161249b17289a565178dc7a3fb3ca", "licence": "none stated",
         "paths": ["/Dataset/Train/Hourly-train.csv", "/Dataset/Train/Yearly-train.csv", "/Dataset/M4-info.csv"]},
-}
+} | answers.SOURCES
 Series = tuple[list[float], list[datetime] | None]
 PARTS = ("all", "development", "held_out")
 
@@ -295,26 +296,49 @@ def summary(found: Sequence[Figure]) -> dict[str, Any]:
                               for f in found if not f.agrees]}
 
 
-def figures_and_tokens(kind: str, texts: Iterable[tuple[str, Callable[[int], str], Callable[[str], list[Figure]]]],
-                       budgets: Sequence[int]) -> dict[str, Any]:
+Text = tuple[str, Callable[[int], str], Callable[[int], str], Callable[[str], list[Figure]]]
+
+
+def lengthen(name: str) -> str:
+    """A name of at least 300 characters: the name itself, again and again."""
+    return "_".join([name] * (300 // (len(name) + 1) + 1))
+
+
+def with_long_names(profile: dict[str, Any]) -> dict[str, Any]:
+    """The profile of a table in which the name of every column is at least 300 characters long."""
+    def which(example: str) -> str:
+        side, _, name = example.partition(" ")
+        return f"{side} {lengthen(name)}" if side in ("highest", "lowest") else example
+
+    pairs = {key: [(lengthen(a), lengthen(b), r) for a, b, r in profile[key]] for key in ("correlations", "other_correlations")}
+    return profile | pairs | {
+        "columns": [c | {"name": lengthen(c["name"])} for c in profile["columns"]],
+        "groups": [g | {"value": lengthen(g["value"]), "by": lengthen(g["by"])} for g in profile["groups"]],
+        "examples": [(which(e), {lengthen(k): v for k, v in row.items()}) for e, row in profile["examples"]]}
+
+
+def figures_and_tokens(kind: str, texts: Iterable[Text], budgets: Sequence[int]) -> dict[str, Any]:
     """Check every figure of the whole digest, then count the real tokens of the digests made for each budget."""
     encoder = openai.o200k_base()
     found: list[Figure] = []
     spent: dict[int, list[tuple[str, float, bool]]] = {budget: [] for budget in budgets}
+    long_ones: dict[int, list[bool]] = {budget: [] for budget in budgets}
     length = real = 0
     guessed: list[float] = []
-    for name, render, check in texts:
+    for name, render, render_long, check in texts:
         whole = render(10**7)
         found += check(whole)
         length, real = length + len(whole), real + encoder.count(whole)
         for budget in budgets:
             text = render(budget)
             spent[budget].append((name, encoder.count(text) / budget, text != whole))
+            long_ones[budget].append(encoder.count(render_long(budget)) <= budget)
             guessed.append(encoder.count(text) / count_tokens(text))
     counted: dict[str, Any] = {
         "characters_per_token": round(length / real, 2),
         "real_tokens_per_estimated_token": {"median": round(float(np.median(guessed)), 3), "p5": round(float(np.percentile(guessed, 5)), 3),
-                                            "p95": round(float(np.percentile(guessed, 95)), 3), "max": round(max(guessed), 3)}}
+                                            "p95": round(float(np.percentile(guessed, 95)), 3), "max": round(max(guessed), 3)},
+        "within_budget_with_long_names": {f"budget_{budget}": share(kept) for budget, kept in long_ones.items()}}
     for budget, rows in spent.items():
         for part in PARTS:
             some = [r for r in rows if part in ("all", half(r[0]))]
@@ -329,7 +353,7 @@ def figures_and_tokens(kind: str, texts: Iterable[tuple[str, Callable[[int], str
 def part_tables(folders: dict[str, Path]) -> dict[str, Any]:
     refused: dict[str, str] = {}
 
-    def digests() -> Iterator[tuple[str, Callable[[int], str], Callable[[str], list[Figure]]]]:
+    def digests() -> Iterator[Text]:
         for path in tables(folders):
             name = path.relative_to(folders["seaborn"].parent).as_posix()
             try:
@@ -337,7 +361,8 @@ def part_tables(folders: dict[str, Path]) -> dict[str, Any]:
             except (ValueError, OSError) as error:
                 refused[name] = f"{type(error).__name__}: {error}"[:120]
                 continue
-            yield name, partial(render_table, profile, name=path.name), partial(table_figures, path, where=name)
+            yield (name, partial(render_table, profile, name=path.name), partial(render_table, with_long_names(profile), name=lengthen(path.name)),
+                   partial(table_figures, path, where=name))
 
     results = figures_and_tokens("tables", digests(), (200, 400, 800))
     results["figures_in_tables"] = {"tables": len(tables(folders)), "not_read_by_digest": refused} | results["figures_in_tables"]
@@ -347,8 +372,14 @@ def part_tables(folders: dict[str, Path]) -> dict[str, Any]:
 def part_series(folders: dict[str, Path]) -> dict[str, Any]:
     series: dict[str, Series] = {f"tcpd/{n}": s for n, s in change_point_series(folders["tcpd"]).items()}
     series |= {f"nab/{n}": s for n, s in monitored_series(folders["nab"]).items()}
-    results = figures_and_tokens("series", ((name, partial(render_series, profile_series(values, times, name=name)),
-                                             partial(series_figures, values, times, where=name)) for name, (values, times) in series.items()), (200, 400))
+
+    def digests() -> Iterator[Text]:
+        for name, (values, times) in series.items():
+            profile = profile_series(values, times, name=name)
+            yield (name, partial(render_series, profile), partial(render_series, profile | {"name": lengthen(name)}),
+                   partial(series_figures, values, times, where=name))
+
+    results = figures_and_tokens("series", digests(), (200, 400))
     results["figures_in_series"] = {"series": len(series)} | results["figures_in_series"]
     return results
 
@@ -505,6 +536,8 @@ def show(results: dict[str, Any]) -> Iterator[str]:
         if part := results.get(f"tokens_of_{kind}"):
             yield (f"\nTokens of {kind} (o200k_base; {part['characters_per_token']} characters per token; "
                    f"real tokens per estimated one {part['real_tokens_per_estimated_token']})")
+            yield "  with names of at least 300 characters: " + ", ".join(
+                f"{r['hits']} of {r['n']} within {name.rpartition('_')[2]}" for name, r in part["within_budget_with_long_names"].items())
             for name, halves in part.items():
                 for half_name, r in halves.items() if name.startswith("budget") else ():
                     yield (f"  {name.replace('_', ' '):<12} {half_name:<12} within the budget {cell(r['within_budget']):<20} "

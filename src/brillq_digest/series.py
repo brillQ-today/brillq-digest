@@ -32,7 +32,7 @@ from .stats import (
     theil_sen,
     usual_distance,
 )
-from .tokens import count_tokens, name_some
+from .tokens import NAME_TOKENS, call, count_tokens, name_some, shorten, within
 
 LEAST = 200  # tokens in which one of several series is told
 _SEASONS = {  # step in seconds -> candidate periods (in steps) and their names
@@ -271,10 +271,9 @@ def _period_text(season: dict[str, Any], step: float | None) -> str:
     return f"every {period} points"
 
 
-def _lines(profile: dict[str, Any], brevity: int = 0) -> list[str]:
+def _lines(profile: dict[str, Any], name: str, brevity: int = 0) -> list[str]:
     """The lines of the digest, the most important first. With more ``brevity`` the shape gets fewer points and
     then goes, fewer of the anomalies are listed, the recent change goes and the level loses its places."""
-    name = " ".join(str(profile["name"]).split())
     n = profile["points"]
     head = f"Series {name}: {n:,} points"
     if profile.get("start") is not None:
@@ -332,33 +331,46 @@ def _lines(profile: dict[str, Any], brevity: int = 0) -> list[str]:
     return lines
 
 
+def _told(profile: dict[str, Any], budget: float, name: str) -> str:
+    """As much detail as the budget can hold. At the least, how many points the series has."""
+    name = shorten(name, min(NAME_TOKENS, budget / 4))
+    size = ": no numeric values."
+    if profile["points"]:
+        size = f": {profile['points']:,} points."
+        for brevity in range(7):
+            text = "\n".join(_lines(profile, name, brevity))
+            if count_tokens(text) <= budget:
+                return text
+        while "\n" in text:
+            text = text.rpartition("\n")[0]
+            if count_tokens(text) <= budget:
+                return text
+    return f"Series {shorten(name, budget - count_tokens('Series' + size))}{size}"
+
+
 def render_series(profile: dict[str, Any], budget: int = 500) -> str:
-    """Text digest within about ``budget`` tokens: as much detail as they can hold."""
-    if profile["points"] == 0:
-        return f"Series {' '.join(str(profile['name']).split())}: no numeric values."
-    for brevity in range(7):
-        text = "\n".join(_lines(profile, brevity))
-        if count_tokens(text) <= budget:
-            return text
-    while "\n" in text and count_tokens(text) > budget:
-        text = text.rpartition("\n")[0]
-    return text
+    """Text digest in at most ``budget`` tokens, the name included: as much detail as they can hold. When not even
+    the shortest text fits, it is returned with a ``BudgetWarning``."""
+    return within(_told(profile, budget, profile["name"]), budget)
 
 
 def render_several(profiles: Sequence[dict[str, Any]], budget: int = 800) -> str:
     """Several series in one budget. Those that it has no room for are named."""
     if not profiles:
-        return "No numeric columns to describe."
-    fitting = max(1, min(len(profiles), budget // LEAST))
-    rest = [" ".join(str(p["name"]).split()) for p in profiles[fitting:]]
-    more = f"{len(rest)} more columns: {name_some(rest, 0.1 * budget)}" if rest else ""
-    share = (budget - count_tokens(more)) // fitting
-    return "\n\n".join([render_series(p, share) for p in profiles[:fitting]] + [more] * bool(rest))
+        return within("No numeric columns to describe.", budget)
+    names = call(p["name"] for p in profiles)
+    fitting = max(1, min(len(profiles), int(budget) // LEAST))
+    rest = [names[str(p["name"])] for p in profiles[fitting:]]
+    more = f"{len(rest)} more columns"
+    listed = name_some(rest, 0.1 * budget)
+    end = [f"{more}: {listed}" if listed else f"{more}."] if rest else []
+    share = (budget - sum(count_tokens(line) + 2 for line in end) - 2 * (fitting - 1)) // fitting
+    return within("\n\n".join([_told(p, share, names[str(p["name"])]) for p in profiles[:fitting]] + end), budget)
 
 
 def digest_series(values: Sequence[Any], times: Sequence[Any] | None = None, *, name: str = "series",
                   budget: int = 500) -> str:
-    """Profile a series and describe it in about ``budget`` tokens."""
+    """Profile a series and describe it in at most ``budget`` tokens, its name included."""
     return render_series(profile_series(values, times, name=name), budget)
 
 

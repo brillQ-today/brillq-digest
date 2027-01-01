@@ -105,9 +105,21 @@ def same(printed: str, expected: float, size: float = 0.0) -> bool:
 
 
 def short(value: Any) -> str:
-    """Names and texts appear on one line and are cut after 60 characters."""
+    """Texts in cells appear on one line and are cut after 60 characters."""
     text = " ".join(str(value).split())
     return text if len(text) <= 60 else text[:57] + "..."
+
+
+def called(r: Reader, name: str) -> str:
+    """Read what the text calls a column: its name, or the two ends of a long one with dots between them. Names
+    that look the same when they are short have their number behind them."""
+    whole = " ".join(name.split())
+    if r.take(re.escape(whole) + r"(?= \()"):
+        return whole
+    match = r.need(r"(.+?)\.\.\.(.*?)(?: #\d+)?(?= \((?:empty|integer|numeric|category|date/time|yes/no|identifier|text)\b)")
+    if not (whole.startswith(match[1]) and whole.endswith(match[2]) and len(whole) > len(match[1] + match[2])):
+        raise ValueError(f"{r.where}: {match[0]!r} is not short for {whole!r}")
+    return match[0]
 
 
 # --- tables ----------------------------------------------------------------------------------------------
@@ -128,6 +140,7 @@ class Sheet:
         header = pd.read_csv(path, dtype=str, keep_default_na=False, header=None, nrows=1, **options).iloc[0]
         given = [str(h).strip() or f"column_{i + 1}" for i, h in enumerate(header)]
         self.names = [f"{name}_{given[:i].count(name) + 1}" if name in given[:i] else name for i, name in enumerate(given)]
+        self.called: dict[int, str] = {}  # what the text calls each column, read from its lines about the columns
         self.rows = len(self.raw)
 
     def missing(self, i: int) -> np.ndarray[Any, Any]:
@@ -177,7 +190,9 @@ def table_figures(path: Path, text: str, where: str) -> list[Figure]:
 
 
 def _column(sheet: Sheet, i: int, r: Reader) -> None:
-    r.need(re.escape(f"- {short(sheet.names[i])} "))
+    r.need("- ")
+    sheet.called[i] = called(r, sheet.names[i])
+    r.need(" ")
     if r.take(r"\(empty\)"):
         r.note("type", "empty", f"{len(sheet.texts(i))} values", len(sheet.texts(i)) == 0)
         return
@@ -250,10 +265,11 @@ def _numeric(sheet: Sheet, i: int, kind: str, r: Reader) -> None:
             shown = r.need(rf"({NUMBER}) \(({SHARE})\), ")
             r.number("value", shown[1], float(value))
             r.share("share of a value", shown[2], count / len(x))
-        r.number("mean", r.need(rf"mean ({NUMBER})")[1], float(x.mean()), size)
     else:
-        for name, expected in (("min", x.min()), ("p25", q1), ("median", np.median(x)), ("mean", x.mean()), ("p75", q3), ("max", x.max())):
-            r.number(name, r.need(rf"(?:, )?{name} ({NUMBER})")[1], float(expected), size)
+        for name, expected in (("min", x.min()), ("p25", q1), ("median", np.median(x)), ("p75", q3), ("max", x.max())):
+            r.number(name, r.need(rf"{name} ({NUMBER}), ")[1], float(expected), size)
+    r.number("mean", r.need(rf"mean ({NUMBER}), ")[1], float(x.mean()), size)
+    r.number("standard deviation", r.need(rf"std ({NUMBER})")[1], float(x.std(ddof=1)) if len(x) > 1 else 0.0, size)
     r.take("; ")
     fences = {"above": q3 + 3 * (q3 - q1), "below": q1 - 3 * (q3 - q1)}
     beyond = {"above": int((x > fences["above"]).sum()), "below": int((x < fences["below"]).sum())}
@@ -312,8 +328,11 @@ def _step(moments: np.ndarray[Any, Any], step: re.Match[str], r: Reader) -> None
 
 
 def _relationship(sheet: Sheet, r: Reader) -> None:
-    names = {short(name): i for i, name in enumerate(sheet.names)}
+    names = {name: i for i, name in sheet.called.items()}
     r.need("- ")
+    if r.take("(?:other )?correlations: "):
+        _correlations(sheet, r)
+        return
     for first in sorted((n for n in names if r.line.startswith(n, r.at)), key=len, reverse=True):
         start = r.at
         r.at += len(first)
@@ -328,8 +347,30 @@ def _relationship(sheet: Sheet, r: Reader) -> None:
     raise ValueError(f"{r.where}: cannot read {r.line!r}")
 
 
-def _correlation(sheet: Sheet, a: int, b: int, r: Reader) -> None:
-    shown = r.need(r"(-?\d\.\d\d) \((strong|moderate) (positive|negative)\)")
+def _correlations(sheet: Sheet, r: Reader) -> None:
+    """One column after the other, each with its partners: "a with b 0.41, c -0.12; d with e 0.03"."""
+    names = sorted(((name, i) for i, name in sheet.called.items()), key=lambda item: -len(item[0]))
+
+    def column(behind: str) -> int:
+        """The column with the longest name that stands here and has this behind it."""
+        for name, i in names:
+            if r.take(re.escape(name) + behind):
+                return i
+        raise ValueError(f"{r.where}: no column at {r.line[r.at:r.at + 80]!r}")
+
+    while not r.take("all others weaker"):
+        first = column(" with ")
+        while True:
+            _correlation(sheet, first, column(r" (?=-?\d\.\d\d(?:[,;]|$))"), r, r"(-?\d\.\d\d)")
+            if not r.take(", "):
+                break
+        if not r.take("; "):
+            return
+
+
+def _correlation(sheet: Sheet, a: int, b: int, r: Reader,
+                 pattern: str = r"(-?\d\.\d\d) \((?:strong|moderate) (?:positive|negative)\)") -> None:
+    shown = r.need(pattern)
     x, y = sheet.aligned(a), sheet.aligned(b)
     both = np.isfinite(x) & np.isfinite(y)
     expected = float(stats.pearsonr(x[both], y[both]).statistic)
@@ -366,7 +407,7 @@ def _groups(sheet: Sheet, value: int, by: int, name: str, r: Reader) -> None:
 def _example(sheet: Sheet, line: str, r: Reader) -> None:
     """An example row must be a row of the file, and the one that its label promises."""
     r.start(line)
-    which = r.need(r"Example \((first row|last row|highest .*?|lowest .*?)\): (?=" + re.escape(short(sheet.names[0])) + "=)")[1]
+    which = r.need(r"Example \((first row|last row|highest .*?|lowest .*?)\): (?=" + re.escape(sheet.called[0]) + "=)")[1]
     rows = np.arange(sheet.rows)
     if which == "first row":
         rows = rows[:1]
@@ -374,12 +415,12 @@ def _example(sheet: Sheet, line: str, r: Reader) -> None:
         rows = rows[-1:]
     else:
         side, name = which.split(" ", 1)
-        x = sheet.aligned(next(i for i, n in enumerate(sheet.names) if short(short(n)) == name))
+        x = sheet.aligned(next(i for i, n in sheet.called.items() if n == name))
         x = np.where(np.isfinite(x), x, np.nan)
         rows = np.flatnonzero(x == (np.nanmax(x) if side == "highest" else np.nanmin(x)))
     printed, agrees = r.line[r.at:], False
     for row in rows:
-        expected = ", ".join(f"{short(n)}={short(v)}" for n, v in zip(sheet.names, sheet.raw.iloc[row]))
+        expected = ", ".join(f"{sheet.called[i]}={short(v)}" for i, v in enumerate(sheet.raw.iloc[row]))
         full = r.line[:r.at] + expected
         agrees = agrees or r.line == (full if len(full) <= 300 else full[:297] + "...")
     r.note("example row", printed[:60], "a row of the file", agrees)

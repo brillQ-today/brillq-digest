@@ -36,15 +36,18 @@ The tables, the series and the marks in them come from the people named below. T
 
 | | Cases | Right |
 |---|---:|---:|
-| Printed figures about tables | 50,323 | 50,285 = 99.9% (99.9-99.9) |
+| Printed figures about tables | 64,454 | 64,416 = 99.9% (99.9-100.0) |
 | Printed figures about series | 3,922 | 3,922 = 100.0% (99.9-100.0) |
 | Tables in which every figure agrees | 486 | 483 = 99.4% (98.2-99.8) |
 | Series in which every figure agrees | 88 | 88 = 100.0% (95.8-100.0) |
 | Tables told within 200, 400 and 800 tokens | 486 | 486 = 100.0% (99.2-100.0) each time |
 | Series told within 200 and 400 tokens | 88 | 88 = 100.0% (95.8-100.0) each time |
+| The same tables with names of 300 characters or more | 486 | 486, 486 and 485 |
+| The same series with names of 300 characters or more | 88 | 88 and 88 |
 
 - All 38 figures that differ come from three files with cells that hold only `-` or `?`. Digest takes them for missing values, pandas for text.
-- **A digest is denser than prose.** It has 2.4 characters per token about tables and 2.0 about series. Counting four characters as a token would spend 1.6 and 2.0 times the budget.
+- **Names count as well.** For the last two rows the table and each of its columns got a name of at least 300 characters. One table then needs 819 tokens for a budget of 800.
+- **A digest is denser than prose.** It has 2.3 characters per token about tables and 2.0 about series. Counting four characters as a token would spend 1.7 and 2.0 times the budget.
 
 ### Rhythm
 

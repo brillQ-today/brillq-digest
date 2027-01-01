@@ -35,7 +35,7 @@
     <td width="50%" valign="top"><b>📈 Reads time series</b><br>Trend, season, sudden shifts and anomalies, with the moment each one happened.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>📏 Fits your token budget</b><br>You set the size; the least important facts go first.</td>
+    <td width="50%" valign="top"><b>📏 Fits your token budget</b><br>You set the size, names included; the least important facts go first.</td>
     <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, JSON, rows, columns or a pandas data frame. Nothing to configure.</td>
   </tr>
 </table>
@@ -93,13 +93,13 @@ brillq-digest demo --report demo.html
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/measured-phone-dark.svg">
     <source media="(max-width: 700px)" srcset="docs/measured-phone-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
-    <img src="docs/measured-light.svg" alt="50,285 of 50,323 figures about public tables are right. Figures that are right (checked with pandas, SciPy and statsmodels, for 486 public tables): brillQ Digest 99.9%. Right rhythm named (225 hourly series that repeat every day or week): brillQ Digest 95.6%, highest autocorrelation peak 92.9%. Rhythm named where there is none (261 yearly series): brillQ Digest 2.7%, highest autocorrelation peak 27.2%. Unusual stretches told (61 that people marked in 34 series): brillQ Digest 63.9%, 3 standard deviations 63.9%. Mostly missed: lasting changes. Most people marked one in 20 of 25 series, and Digest names one in 3." width="100%">
+    <img src="docs/measured-light.svg" alt="64,416 of 64,454 figures about public tables are right. Figures that are right (checked with pandas, SciPy and statsmodels, for 486 public tables): brillQ Digest 99.9%. Right rhythm named (225 hourly series that repeat every day or week): brillQ Digest 95.6%, highest autocorrelation peak 92.9%. Rhythm named where there is none (261 yearly series): brillQ Digest 2.7%, highest autocorrelation peak 27.2%. Unusual stretches told (61 that people marked in 34 series): brillQ Digest 63.9%, 3 standard deviations 63.9%. Mostly missed: lasting changes. Most people marked one in 20 of 25 series, and Digest names one in 3." width="100%">
   </picture>
 </p>
 
 Every figure that brillQ Digest prints about 486 public tables, from [seaborn](https://github.com/mwaskom/seaborn-data), [Vega](https://github.com/vega/vega-datasets) and [R packages](https://github.com/vincentarelbundock/Rdatasets), was computed a second time with pandas, SciPy and statsmodels. The series come from the [M4 competition](https://github.com/Mcompetitions/M4-methods), [Numenta](https://github.com/numenta/NAB) and the [Alan Turing Institute](https://github.com/alan-turing-institute/TCPD), with marks that people made.
 
-- **The figures are right, and they fit.** 50,285 of 50,323 agree in every printed digit. The 38 others come from three files in which `-` or `?` stands in a cell: a gap for Digest, a word for pandas. Every text keeps to a budget of 200, 400 or 800 tokens, counted with the tokenizer of GPT-4o.
+- **The figures are right, and they fit.** 64,416 of 64,454 agree in every printed digit. The 38 others come from three files in which `-` or `?` stands in a cell: a gap for Digest, a word for pandas. Every text keeps to a budget of 200, 400 or 800 tokens, counted with the tokenizer of GPT-4o. With names of 300 characters for the table and every column, all but one still do.
 - **A rhythm is found, and rarely made up.** The day or the week is named in 95.6% of the hourly series. Yearly series have no rhythm, and 2.7% get one by mistake. The highest peak of the autocorrelation gives one to 27.2%.
 - **What it misses.** Of the unusual stretches that people marked it tells 63.9%, as many as a rule of three standard deviations. Lasting changes are mostly missed: people see more than the rule does, so look at the curve too. More in [validation/README.md](validation/README.md).
 
@@ -117,10 +117,10 @@ Use it whenever an agent has to reason about a CSV file, a data frame or a time 
 
 What a digest contains:
 
-- 📋 **tables:** type of every column, missing values, distribution (quantiles, outliers, skew, zeros), categories and their shares, date ranges and their regularity, strong correlations, which category explains a numeric column, duplicate rows, and typical and extreme example rows;
+- 📋 **tables:** type of every column, missing values, distribution (quantiles, mean, standard deviation, outliers, skew, zeros), categories and their shares, date ranges and their regularity, correlations with the strong ones first, which category explains a numeric column, duplicate rows, and typical and extreme example rows;
 - 📈 **time series:** level, robust trend, seasonality, level shifts, anomalies, gaps, recent change and the shape of the curve as a dozen key points.
 
-Every number in the digest is calculated from the data. The text fits a token budget you set, dropping the least important parts first.
+Every number in the digest is calculated from the data. The text fits a token budget you set, dropping the least important parts first. The budget covers the whole text, with its first line and every name in it. Names of tables and columns that are too long keep their beginning and their end. If not even the shortest digest fits, you hear about it: a `BudgetWarning` in Python, exit code 1 on the command line.
 
 ## 🧪 Example
 
@@ -132,15 +132,15 @@ Columns:
 - order_id (identifier, 5000 unique)
 - date (date/time): 2025-01-01 to 2025-03-25, 84 distinct values, about 60 rows each
 - region (category, 4 values): East 25%, West 25%, North 25%, South 25%
-- units (integer): min 1, p25 10, median 20, mean 20.24, p75 30, max 40
-- unit_price (numeric): only 3 values: 19.9 (33%), 24.9 (33%), 29.9 (33%), mean 24.9
-- discount_pct (integer): only 3 values: 0 (60%), 5 (20%), 10 (20%), mean 2.963; 60% zeros, right-skewed
-- revenue (numeric): min 17.91, p25 239.2, median 473.1, mean 489.5, p75 710.1, max 1196
+- units (integer): min 1, p25 10, median 20, p75 30, max 40, mean 20.24, std 11.51
+- unit_price (numeric): only 3 values: 19.9 (33%), 24.9 (33%), 29.9 (33%), mean 24.9, std 4.08
+- discount_pct (integer): only 3 values: 0 (60%), 5 (20%), 10 (20%), mean 2.963, std 3.981; 60% zeros, right-skewed
+- revenue (numeric): min 17.91, p25 239.2, median 473.1, p75 710.1, max 1196, mean 489.5, std 294.9
 Relationships:
 - units and revenue: r = 0.95 (strong positive)
+- other correlations: unit_price with revenue 0.28, discount_pct 0.00; discount_pct with revenue -0.07; units with unit_price 0.01, discount_pct 0.00
 Example (first row): order_id=A100000, date=2025-01-01, region=North, units=21, unit_price=19.9, discount_pct=5, revenue=397.0
 Example (highest discount_pct): order_id=A104999, date=2025-03-25, region=North, units=17, unit_price=29.9, discount_pct=10, revenue=457.47
-Example (lowest discount_pct): order_id=A100001, date=2025-01-01, region=East, units=5, unit_price=29.9, discount_pct=0, revenue=149.5
 ```
 
 Three months of hourly traffic (2,160 points, about 28,000 tokens as raw rows) in fewer than 400 tokens:
@@ -179,6 +179,7 @@ prompt_part = digest_series(values, timestamps, name="requests", budget=300)
 prompt_part = digest_table_series("traffic.csv", time_column="time", budget=900)
 
 from brillq_digest import profile_table, profile_series            # the same facts as a dict
+from brillq_digest import count_tokens                             # the estimate that the budget is measured with
 ```
 
 Command line:
@@ -189,6 +190,8 @@ brillq-digest series traffic.csv --time time --value requests --budget 300
 brillq-digest table orders.csv --json
 curl -s https://api.example.com/orders | brillq-digest table -
 ```
+
+A digest that is longer than its budget is printed with a warning, and the exit code is 1.
 
 JSON may be a list of objects or of lists, JSON Lines, an object of columns, or an answer that holds one list of objects next to other fields, as APIs send it. Fields of nested objects get names such as `customer.city`.
 
@@ -203,7 +206,7 @@ JSON may be a list of objects or of lists, JSON Lines, an object of columns, or 
 - **Shape** keeps the points of the rolling median that best preserve the curve (Ramer-Douglas-Peucker).
 - **Group effects** report when a category explains at least 10% of the variance of a numeric column, also after allowing for the number of categories.
 
-- **Tokens** are estimated by cutting the text about as tokenizers do, rather a few too many than too few. A digest has about two characters per token, prose about four, so a fixed number of characters would not do.
+- **Tokens** are estimated by cutting the text about as tokenizers do, rather a few too many than too few. A digest has about two characters per token, prose about four, so a fixed number of characters would not do. The estimate follows the tokenizers of OpenAI. Models that read every digit as a token of its own, such as Gemma, Qwen and Ministral, can need a quarter more, so leave them some room.
 
 ## 🤖 Agent Skill
 

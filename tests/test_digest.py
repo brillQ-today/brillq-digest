@@ -166,5 +166,5 @@ def test_readme_examples_are_real_output():
         pytest.skip("no README next to the tests")
     text = readme.read_text(encoding="utf-8")
     values, times = traffic_series()
-    assert digest_table(orders_csv(), budget=450, name="orders.csv") in text
-    assert digest_series(values, times, name="requests_per_hour", budget=400) in text
+    assert digest_table(orders_csv(), budget=500, name="orders.csv") in text
+    assert digest_series(values, times, name="requests_per_hour", budget=410) in text

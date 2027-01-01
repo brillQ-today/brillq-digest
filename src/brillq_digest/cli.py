@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import sys
+import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from ._console import echo, report_option, run_cli, save_report
 from .load import Columns, decode, parse_text
 from .series import LEAST, numeric_columns, profile_series, render_series, render_several
 from .table import profile_table, render_table
-from .tokens import count_tokens
+from .tokens import BudgetWarning, count_tokens, overrun
 
 
 def _plain(value: Any) -> Any:
@@ -48,14 +49,14 @@ def build_parser() -> argparse.ArgumentParser:
     report_option(sub.add_parser("demo", help="a short tour on built-in sample data, no setup needed"))
     table = sub.add_parser("table", help="describe a table in CSV or JSON")
     table.add_argument("file", help="CSV, JSON or JSON Lines file, or - for stdin")
-    table.add_argument("--budget", type=int, default=800, help="approximate tokens (default 800)")
+    table.add_argument("--budget", type=int, default=800, help="tokens at most, names included (default 800)")
     table.add_argument("--json", action="store_true", help="print the full profile as JSON")
     report_option(table)
     series = sub.add_parser("series", help="describe columns of a table as time series")
     series.add_argument("file", help="CSV, JSON or JSON Lines file, or - for stdin")
     series.add_argument("--time", dest="time_column", help="time column (default: none, use row order)")
     series.add_argument("--value", action="append", dest="values", help="value column (repeat; default: all numeric)")
-    series.add_argument("--budget", type=int, default=800, help="approximate tokens for all of them together (default 800)")
+    series.add_argument("--budget", type=int, default=800, help="tokens at most for all of them together, names included (default 800)")
     series.add_argument("--json", action="store_true")
     report_option(series)
     return parser
@@ -71,19 +72,37 @@ def _series_report(args: argparse.Namespace, columns: Columns, times: list[Any] 
     save_report(args.report, visual.draw_series(*items[0]), visual.report_series(items))
 
 
+def _print(digest: str, budget: int) -> int:
+    """The digest on the output. Exit code 1 and a message say that not even the shortest one fits the budget."""
+    echo(digest)
+    problem = overrun(digest, budget)
+    if problem:
+        echo(f"brillq-digest: {problem}", file=sys.stderr)
+    return 1 if problem else 0
+
+
 def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", BudgetWarning)  # said in one line instead
+        return _digest(args)
+
+
+def _digest(args: argparse.Namespace) -> int:
     text = _read(args.file)
     columns = parse_text(text)
     name = "stdin" if args.file == "-" else Path(args.file).name
     if args.command == "table":
         profile = profile_table(columns)
+        digest = render_table(profile, args.budget, name)
         if args.report:
             from . import visual
 
-            digest, raw = render_table(profile, args.budget, name), count_tokens(text)
+            raw = count_tokens(text)
             save_report(args.report, visual.draw_table(profile, digest, raw, name), visual.report_table(profile, digest, raw, name))
-        echo(json.dumps(_plain(profile), indent=2) if args.json else render_table(profile, args.budget, name))
+        if not args.json:
+            return _print(digest, args.budget)
+        echo(json.dumps(_plain(profile), indent=2))
         return 0
     for wanted in (*([args.time_column] if args.time_column else []), *(args.values or [])):
         if wanted not in columns:
@@ -93,7 +112,9 @@ def _main(argv: list[str] | None = None) -> int:
     profiles = [profile_series(columns[v], times, name=v) for v in values]
     if args.report:
         _series_report(args, columns, times, profiles)
-    echo(json.dumps(_plain(profiles), indent=2) if args.json else render_several(profiles, args.budget))
+    if not args.json:
+        return _print(render_several(profiles, args.budget), args.budget)
+    echo(json.dumps(_plain(profiles), indent=2))
     return 0
 
 

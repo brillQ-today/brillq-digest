@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -34,7 +35,7 @@ from .stats import (
     standardized,
     std,
 )
-from .tokens import count_tokens, name_some
+from .tokens import NAME_TOKENS, call, count_tokens, name_some, shorten, within
 
 CATEGORY_LIMIT = 50
 
@@ -152,9 +153,10 @@ def profile_table(data: Any, *, max_correlations: int = 5, max_groups: int = 3) 
                 if len(pairs) < 10:
                     continue
                 r = pearson([p[0] for p in pairs], [p[1] for p in pairs])
-            if not math.isnan(r) and abs(r) >= 0.5:
+            if not math.isnan(r):
                 correlations.append((a, b, r))
     correlations.sort(key=lambda item: -abs(item[2]))
+    clear = min(max_correlations, sum(abs(r) >= 0.5 for _, _, r in correlations))
     groups = []
     categorical = {i["name"]: i["kind"] == "categorical" for i in infos
                    if i["kind"] in ("categorical", "boolean") and 2 <= i["distinct"] <= 12}
@@ -180,7 +182,8 @@ def profile_table(data: Any, *, max_correlations: int = 5, max_groups: int = 3) 
         "rows": rows,
         "columns": infos,
         "duplicates": duplicates,
-        "correlations": correlations[:max_correlations],
+        "correlations": correlations[:clear],
+        "other_correlations": correlations[clear:],
         "groups": groups[:max_groups],
         "examples": examples,
     }
@@ -230,18 +233,19 @@ def _percent(share: float) -> str:
     return ">99%" if text == "100%" and share < 1 else "<1%" if text == "0%" and share > 0 else text
 
 
-def column_line(info: dict[str, Any]) -> str:
-    name, kind = _short(info["name"]), info["kind"]
+def column_line(info: dict[str, Any], name: str | None = None) -> str:
+    """One column in one line. ``name`` is what the digest calls it, if not by its own name."""
+    name, kind = shorten(info["name"]) if name is None else name, info["kind"]
     missing = ""
     if info.get("missing"):
         share = info["missing"] / info["rows"]
         missing = f", {info['missing']} missing ({share:.2%})" if share < 0.01 else f", {min(share, 0.999):.1%} missing"
     if kind == "numeric":
         parts = [f"min {fmt(info['min'])}", f"p25 {fmt(info['p25'])}", f"median {fmt(info['median'])}",
-                 f"mean {fmt(info['mean'])}", f"p75 {fmt(info['p75'])}", f"max {fmt(info['max'])}"]
+                 f"p75 {fmt(info['p75'])}", f"max {fmt(info['max'])}", f"mean {fmt(info['mean'])}", f"std {fmt(info['std'])}"]
         if info.get("values"):
             listed = ", ".join(f"{fmt(v)} ({_percent(share)})" for v, share in info["values"])
-            parts = [f"only {len(info['values'])} values: {listed}", f"mean {fmt(info['mean'])}"]
+            parts = [f"only {len(info['values'])} values: {listed}", *parts[-2:]]
         extra = []
         if info["outliers_high"]:
             extra.append(f"{info['outliers_high']} far above {fmt(info['high_fence'])}")
@@ -288,53 +292,94 @@ def column_line(info: dict[str, Any]) -> str:
     return f"- {name} (empty)"
 
 
-def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table") -> str:
-    """Text digest within about ``budget`` tokens."""
-    if not profile["columns"]:
-        return f"{name}: empty."
-    head = f"{name}: {profile['rows']:,} rows x {len(profile['columns'])} columns"
-    if profile["duplicates"]:
-        head += f" ({profile['duplicates']:,} duplicate rows)"
-    lines: list[str] = []
-    used = 0
+def _heading(profile: dict[str, Any], budget: float, name: str) -> str:
+    """The first line. In a small budget the name gets shorter, and the duplicate rows go."""
+    said = [": empty."]
+    if profile["columns"]:
+        size = f": {profile['rows']:,} rows x {len(profile['columns'])} columns"
+        said = [f"{size} ({profile['duplicates']:,} duplicate rows)."] * bool(profile["duplicates"]) + [f"{size}."]
+    for rest in said:
+        line = shorten(name, min(NAME_TOKENS, budget / 4, budget - count_tokens(rest))) + rest
+        if count_tokens(line) <= budget:
+            break
+    return line
 
-    def add(line: str, limit: float = math.inf) -> bool:
+
+def _others(title: str, pairs: Sequence[tuple[str, str, float]], names: dict[str, str], room: float) -> str:
+    """The correlations that got no line of their own, the strongest first, as many as ``room`` tokens can hold."""
+    def line(listed: int) -> str:
+        partners: dict[str, list[str]] = {}
+        for a, b, r in pairs[:listed]:
+            partners.setdefault(names[str(a)], []).append(f"{names[str(b)]} {round(r, 2) + 0.0:.2f}")
+        told = [f"{a} with {', '.join(rest)}" for a, rest in partners.items()]
+        return f"{title}: {'; '.join([*told, *['all others weaker'] * (listed < len(pairs))])}"
+
+    fits, beyond = 0, len(pairs) + 1
+    while beyond - fits > 1:
+        middle = (fits + beyond) // 2
+        if count_tokens(line(middle)) <= room:
+            fits = middle
+        else:
+            beyond = middle
+    return line(fits) if fits else ""
+
+
+def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table") -> str:
+    """Text digest in at most ``budget`` tokens, the name and the first line included. When not even the first line
+    fits, it is returned with a ``BudgetWarning``."""
+    head = _heading(profile, budget, name)
+    lines = [head]
+    used = count_tokens(head)
+
+    def add(line: str, limit: float, place: int | None = None) -> bool:
         nonlocal used
-        cost = count_tokens(line) + 1
+        cost = count_tokens(line) + 1  # the line break before it
         if used + cost > limit:
             return False
-        lines.append(line)
+        lines.insert(len(lines) if place is None else place, line)
         used += cost
         return True
 
-    add(head + ".")
-    add("Columns:")
+    names = call(info["name"] for info in profile["columns"])
     skipped = []
     for info in profile["columns"]:
-        if not add(column_line(info), 0.75 * budget):
-            skipped.append(_short(info["name"]))
+        line = column_line(info, names[str(info["name"])])
+        if not add(line if len(lines) > 1 else f"Columns:\n{line}", 0.75 * budget):
+            skipped.append(names[str(info["name"])])
     if skipped:
-        line = f"- {len(skipped)} more columns: "
-        add(line + name_some(skipped, 0.9 * budget - used - count_tokens(line)))
+        line = f"- {len(skipped)} more column{'s' * (len(skipped) > 1)}" if len(lines) > 1 else "Columns"
+        listed = name_some(skipped, 0.9 * budget - used - count_tokens(line) - 2)
+        if listed:
+            add(f"{line}: {listed}", budget)
+        elif len(lines) > 1:
+            add(f"{line}.", budget)
     extra: list[str] = []
-    for a, b, r in profile["correlations"]:
+    for a, b, r in profile.get("correlations", ()):
         strength = "strong" if abs(r) >= 0.8 else "moderate"
-        extra.append(f"- {_short(a)} and {_short(b)}: r = {r:.2f} ({strength} {'positive' if r > 0 else 'negative'})")
-    for group in profile["groups"]:
+        extra.append(f"- {names[str(a)]} and {names[str(b)]}: r = {r:.2f} ({strength} {'positive' if r > 0 else 'negative'})")
+    for group in profile.get("groups", ()):
         means = ", ".join(f"{_short(member)} {fmt(m)}" for member, m, _ in group["means"][:6])
-        value, by = _short(group["value"]), _short(group["by"])
+        value, by = names[str(group["value"])], names[str(group["by"])]
         extra.append(f"- {value} by {by}: {means} ({by} explains {_percent(group['eta2'])} of the variance)")
     if extra and add(f"Relationships:\n{extra[0]}", budget):
         for line in extra[1:]:
             if not add(line, budget):
                 break
-    for which, row in profile["examples"]:
-        line = f"Example ({_short(which)}): " + ", ".join(f"{_short(k)}={_value(v)}" for k, v in row.items())
+    place = len(lines)
+    for which, row in profile.get("examples", ()):
+        side, _, column = which.partition(" ")
+        what = f"{side} {names[column]}" if side in ("highest", "lowest") else which
+        line = f"Example ({what}): " + ", ".join(f"{names[str(k)]}={_value(v)}" for k, v in row.items())
         if not add(line if len(line) <= 300 else line[:297] + "...", budget):
             break
-    return "\n".join(lines)
+        if which == "first row":
+            title = "- other correlations" if extra else "Relationships:\n- correlations"
+            others = _others(title, profile.get("other_correlations", ()), names, budget - used - 1)
+            if others:
+                add(others, budget, place)
+    return within("\n".join(lines), budget)
 
 
 def digest_table(data: Any, budget: int = 800, name: str = "Table") -> str:
-    """Profile a table and describe it in about ``budget`` tokens."""
+    """Profile a table and describe it in at most ``budget`` tokens, its name included."""
     return render_table(profile_table(data), budget, name)

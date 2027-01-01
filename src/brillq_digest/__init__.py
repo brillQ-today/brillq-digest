@@ -7,9 +7,12 @@ __version__ = "0.1.0"
 from .load import load_table
 from .series import digest_series, digest_table_series, profile_series, render_series
 from .table import digest_table, profile_table, render_table
+from .tokens import BudgetWarning, count_tokens
 
 __all__ = [
+    "BudgetWarning",
     "__version__",
+    "count_tokens",
     "digest_series",
     "digest_table",
     "digest_table_series",

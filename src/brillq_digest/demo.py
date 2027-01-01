@@ -28,7 +28,7 @@ NAME = "brillQ Digest"
 TAGLINE = "A 125,000-token table in under 500 tokens, with every number computed, not guessed."
 COMMANDS = [
     ("brillq-digest demo", "a short tour on built-in sample data, no setup needed"),
-    ("brillq-digest table orders.csv --budget 600", "a table as a digest of about 600 tokens"),
+    ("brillq-digest table orders.csv --budget 600", "a table as a digest of at most 600 tokens"),
     ("brillq-digest series traffic.csv --time time --value requests", "a time series as a digest"),
     ("brillq-digest --help", "every command and option"),
 ]
@@ -72,7 +72,7 @@ def run(report: str | None = None) -> int:
     say("Models skip rows, average in their head and miss the one outlier.")
 
     raw = orders_csv()
-    digest = digest_table(raw, budget=600, name="orders.csv")
+    digest = digest_table(raw, budget=500, name="orders.csv")
     heading(f"A table: orders.csv, 5,000 rows, {len(raw) / 1024:.0f} KB")
     quote(digest, "cyan", limit=92)
     values, times = traffic_series()

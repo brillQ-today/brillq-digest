@@ -12,6 +12,7 @@ from typing import Any
 from .load import (
     TRUE,
     Columns,
+    Table,
     booleans,
     datetimes,
     is_missing,
@@ -35,7 +36,7 @@ from .stats import (
     standardized,
     std,
 )
-from .tokens import NAME_TOKENS, call, count_tokens, name_some, shorten, within
+from .tokens import NAME_TOKENS, call, count_tokens, name_some, outside, shorten, within
 
 CATEGORY_LIMIT = 50
 
@@ -134,8 +135,9 @@ def profile_column(name: str, raw: list[Any]) -> dict[str, Any]:
 def profile_table(data: Any, *, max_correlations: int = 5, max_groups: int = 3) -> dict[str, Any]:
     """Machine-readable profile of a table."""
     columns: Columns = load_table(data)
+    said = {"beside": columns.beside, "comment": columns.comment} if isinstance(columns, Table) else {"beside": {}, "comment": ""}
     if not columns:
-        return {"rows": 0, "columns": []}
+        return {"rows": 0, "columns": [], **said}
     rows = max(len(v) for v in columns.values())
     infos = [profile_column(name, values + [None] * (rows - len(values))) for name, values in columns.items()]
     numeric = {i["name"]: numbers(columns[i["name"]])[0] for i in infos if i["kind"] == "numeric"}
@@ -181,6 +183,7 @@ def profile_table(data: Any, *, max_correlations: int = 5, max_groups: int = 3) 
     return {
         "rows": rows,
         "columns": infos,
+        **said,
         "duplicates": duplicates,
         "correlations": correlations[:clear],
         "other_correlations": correlations[clear:],
@@ -340,18 +343,21 @@ def render_table(profile: dict[str, Any], budget: int = 800, name: str = "Table"
         used += cost
         return True
 
+    for line in outside(profile.get("beside", {}), profile.get("comment", ""), 0.12 * budget):
+        add(line, budget)
+    above = len(lines)
     names = call(info["name"] for info in profile["columns"])
     skipped = []
     for info in profile["columns"]:
         line = column_line(info, names[str(info["name"])])
-        if not add(line if len(lines) > 1 else f"Columns:\n{line}", 0.75 * budget):
+        if not add(line if len(lines) > above else f"Columns:\n{line}", 0.75 * budget):
             skipped.append(names[str(info["name"])])
     if skipped:
-        line = f"- {len(skipped)} more column{'s' * (len(skipped) > 1)}" if len(lines) > 1 else "Columns"
+        line = f"- {len(skipped)} more column{'s' * (len(skipped) > 1)}" if len(lines) > above else "Columns"
         listed = name_some(skipped, 0.9 * budget - used - count_tokens(line) - 2)
         if listed:
             add(f"{line}: {listed}", budget)
-        elif len(lines) > 1:
+        elif len(lines) > above:
             add(f"{line}.", budget)
     extra: list[str] = []
     for a, b, r in profile.get("correlations", ()):

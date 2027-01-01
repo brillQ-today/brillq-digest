@@ -6,7 +6,7 @@ import re
 import sys
 import warnings
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from itertools import accumulate
 
 _PIECE = re.compile(r"[A-Z]?[a-z]{1,5}|[A-Z]{1,2}|\d{1,3}|[^\W\d_]|\s(?=\d)|_{1,16}|[!-/:-@\[-^`{-~]{1,3}|[^\w\s]|\n")
@@ -58,6 +58,18 @@ def name_some(names: Sequence[str], room: float) -> str:
     spent = list(accumulate(count_tokens(name) + 1 for name in names))
     shown = sum(cost + 1 <= room for cost in spent)  # every name with its comma, and one more for the dots
     return ", ".join([*names[:shown], *["..."] * (shown < len(names))]) if shown else ""
+
+
+def outside(beside: Mapping[str, object], comment: str, room: float) -> list[str]:
+    """What the data says next to its rows and above its header, in lines of at most ``room`` tokens each."""
+    lines = []
+    given = [f"{shorten(name)}={shorten(value)}" for name, value in beside.items()]
+    if said := name_some(given, room - 6):
+        lines.append(f"Next to the rows: {said}.")
+    words, dots = comment.split(), "."
+    while words and count_tokens(" ".join(words)) > room - 6:
+        words, dots = words[: len(words) * 3 // 4], "..."
+    return [*lines, f"Above the header: {' '.join(words)}{dots}"] if words else lines
 
 
 def overrun(text: str, budget: float) -> str:

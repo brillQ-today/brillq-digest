@@ -11,6 +11,7 @@ from typing import Any
 
 from .load import (
     Columns,
+    Table,
     datetimes,
     is_missing,
     label,
@@ -32,7 +33,7 @@ from .stats import (
     theil_sen,
     usual_distance,
 )
-from .tokens import NAME_TOKENS, call, count_tokens, name_some, shorten, within
+from .tokens import NAME_TOKENS, call, count_tokens, name_some, outside, shorten, within
 
 LEAST = 200  # tokens in which one of several series is told
 _SEASONS = {  # step in seconds -> candidate periods (in steps) and their names
@@ -104,16 +105,17 @@ def _without_season(values: Sequence[float], positions: Sequence[int], period: i
     return [value - usual[position % period] + middle for position, value in zip(positions, values)]
 
 
-def _anomalies(values: Sequence[float], near: int) -> list[tuple[int, float, int]]:
+def _anomalies(values: Sequence[float], near: int, size: float) -> list[tuple[int, float, int]]:
     """Points at least five robust standard deviations away from the median of the points around them, the
     farthest first. The window is a tenth of the series (13 to 10,000 points), because the median of a narrower
     one follows an unusual stretch. Points within ``near`` of each other are one event, told by its farthest
     point: its index, z-score and size. A point near an end has the window on one side only, so that it is
     measured by how far the others are from the window on that side of them. The turn of a smooth curve is no
-    anomaly: what the values usually move from one point to the next is taken for usual too."""
+    anomaly: what the values usually move from one point to the next is taken for usual too. ``size`` is how large
+    the values were before the trend was taken out: what is tiny next to it is rounding."""
     n, half = len(values), max(6, min(len(values) // 20, 5000))
     middles = _rolling_median(values, 2 * half + 1)
-    rounding = 1e-9 * max(map(abs, values))
+    rounding = 1e-9 * size
     move = 1.4826 / math.sqrt(2) * quantile(sorted(abs(b - a) for a, b in pairwise(values)), 0.5)
     scores = [0.0] * n
     for ahead, judged in ((0, range(half, n - half)), (half, range(half)), (-half, range(n - half, n))):
@@ -243,7 +245,7 @@ def profile_series(
         # what is usual at this hour or in this month is no anomaly, and neither is the trend; three rounds are
         # needed to know the usual
         known = adjusted if period and positions[-1] >= 3 * period - 1 else ys
-        strange = _anomalies([y - per_step * (x - xs[0]) for x, y in zip(xs, known)], window // 2)
+        strange = _anomalies([y - per_step * (x - xs[0]) for x, y in zip(xs, known)], window // 2, size)
         out["anomalies"] = [{"at": _label(ts[i] if has_time else None, i), "value": ys[i], "z": z, "points": points}
                             for i, z, points in strange[:6]]
         out["anomaly_count"] = len(strange)
@@ -354,18 +356,21 @@ def render_series(profile: dict[str, Any], budget: int = 500) -> str:
     return within(_told(profile, budget, profile["name"]), budget)
 
 
-def render_several(profiles: Sequence[dict[str, Any]], budget: int = 800) -> str:
-    """Several series in one budget. Those that it has no room for are named."""
+def render_several(profiles: Sequence[dict[str, Any]], budget: int = 800, columns: Columns | None = None) -> str:
+    """Several series in one budget. Those that it has no room for are named. ``columns`` is the table that they
+    come from: what it says next to its rows is told first."""
     if not profiles:
         return within("No numeric columns to describe.", budget)
+    begin = ["\n".join(outside(columns.beside, columns.comment, 0.12 * budget))] if isinstance(columns, Table) else []
     names = call(p["name"] for p in profiles)
     fitting = max(1, min(len(profiles), int(budget) // LEAST))
     rest = [names[str(p["name"])] for p in profiles[fitting:]]
     more = f"{len(rest)} more columns"
     listed = name_some(rest, 0.1 * budget)
     end = [f"{more}: {listed}" if listed else f"{more}."] if rest else []
-    share = (budget - sum(count_tokens(line) + 2 for line in end) - 2 * (fitting - 1)) // fitting
-    return within("\n\n".join([_told(p, share, names[str(p["name"])]) for p in profiles[:fitting]] + end), budget)
+    begin = [text for text in begin if text]
+    share = (budget - sum(count_tokens(text) + 2 for text in begin + end) - 2 * (fitting - 1)) // fitting
+    return within("\n\n".join([*begin, *(_told(p, share, names[str(p["name"])]) for p in profiles[:fitting]), *end]), budget)
 
 
 def digest_series(values: Sequence[Any], times: Sequence[Any] | None = None, *, name: str = "series",
@@ -387,4 +392,4 @@ def digest_table_series(data: Any, time_column: str, value_columns: Sequence[str
             raise KeyError(f"no column {name!r}")
     times = columns[time_column]
     names = list(value_columns) if value_columns else numeric_columns(columns, time_column)
-    return render_several([profile_series(columns[name], times, name=name) for name in names], budget)
+    return render_several([profile_series(columns[name], times, name=name) for name in names], budget, columns)

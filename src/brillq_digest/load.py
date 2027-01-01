@@ -11,7 +11,7 @@ import math
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -33,15 +33,35 @@ _JSON = re.compile(r"\s*(?:\[\s*[\[{]|\{\s*[\"}])")  # no header of a CSV file b
 _DAY_MONTH = re.compile(r"(\d{1,2})([-/])(\d{1,2})\2\d{4}\b")
 
 Columns = dict[str, list[Any]]
+Field = tuple[Any, ...]  # the keys that lead to a value: ("customer", "city")
+
+
+class Table(Columns):
+    """Columns by name, and what the data says outside of its rows: ``beside`` holds the fields that an answer in
+    JSON has next to its one list of rows, ``comment`` the lines that stand above the header of a CSV file."""
+
+    def __init__(self, columns: Columns, beside: Mapping[str, Any] | None = None, comment: str = "") -> None:
+        super().__init__(columns)
+        self.beside, self.comment = dict(beside or {}), comment
 
 
 def load_table(data: Any, *, delimiter: str | None = None) -> Columns:
-    """Columns from a CSV or JSON path or text, rows (list of dicts or lists), a column dict, or a data frame."""
+    """Columns from a CSV or JSON path or text, rows (list of dicts or lists), a column dict, or a data frame.
+    Every value is kept: columns whose names would be the same get distinct ones."""
+    if isinstance(data, Table):
+        return data
+    if hasattr(data, "to_pydict") and hasattr(data, "column_names"):  # Arrow
+        return _distinct((name, data.column(at).to_pylist()) for at, name in enumerate(data.column_names))
+    if hasattr(data, "get_columns"):  # Polars
+        return _distinct((column.name, column.to_list()) for column in data.get_columns())
     if hasattr(data, "to_dict") and hasattr(data, "columns"):
-        frame = data.to_dict("list")
-        return {str(k): list(v) for k, v in frame.items()}
+        if hasattr(data, "iloc"):  # pandas: to_dict would keep one of two columns with the same name
+            return _distinct((name, data.iloc[:, at].tolist()) for at, name in enumerate(data.columns))
+        return _distinct((name, list(values)) for name, values in data.to_dict("list").items())
     if isinstance(data, Mapping):
-        return {str(k): list(v) for k, v in data.items()}
+        if not any(_is_column(value) for value in data.values()):
+            return _from_objects([data])
+        return _distinct((name, list(value) if _is_column(value) else [_cell(value)]) for name, value in data.items())
     if isinstance(data, Path) or (isinstance(data, str) and _is_path(data)):
         return parse_text(decode(Path(data).read_bytes()), delimiter)
     if isinstance(data, str):
@@ -50,15 +70,75 @@ def load_table(data: Any, *, delimiter: str | None = None) -> Columns:
     if not rows:
         return {}
     if isinstance(rows[0], Mapping):
-        names: list[str] = []
-        for row in rows:
-            for key in row:
-                if key not in names:
-                    names.append(key)
-        return {str(name): [row.get(name) for row in rows] for name in names}
+        return _from_objects(rows)
     if isinstance(rows[0], (list, tuple)):
         return _columns(rows[0], rows[1:])
     return {"value": rows}
+
+
+def _is_column(value: Any) -> bool:
+    return isinstance(value, Iterable) and not isinstance(value, (str, bytes, Mapping))
+
+
+def _distinct(columns: Iterable[tuple[Any, list[Any]]]) -> Columns:
+    """Columns under distinct names: of several with the same name, the second gets _2."""
+    given = [(".".join(map(str, name)) if isinstance(name, tuple) else str(name), values) for name, values in columns]
+    free = _free_names({name for name, _ in given})
+    found: Columns = {}
+    for name, values in given:
+        found[free(name) if name in found else name] = values
+    return found
+
+
+def _free_names(taken: set[str]) -> Callable[[str], str]:
+    """Gives a name that no column has yet, by a number at the end."""
+    def free(name: str) -> str:
+        number = 2
+        while f"{name}_{number}" in taken:
+            number += 1
+        taken.add(f"{name}_{number}")
+        return f"{name}_{number}"
+
+    return free
+
+
+def _from_objects(rows: Sequence[Mapping[Any, Any]]) -> Columns:
+    """Columns of a list of objects. Fields of objects inside them get names such as ``customer.city``."""
+    flat = [_fields(row) for row in rows]
+    fields = dict.fromkeys(field for row in flat for field in row)
+    inner = {field[:depth] for field in fields for depth in range(1, len(field))}
+    for field in inner & fields.keys():  # {} in some rows and an object with fields in others holds no value
+        if all(row.get(field) in (None, "{}") for row in flat):
+            del fields[field]
+    return {name: [row.get(field) for row in flat] for field, name in _field_names(fields).items()}
+
+
+def _fields(row: Mapping[Any, Any], above: Field = ()) -> dict[Field, Any]:
+    fields: dict[Field, Any] = {}
+    for key, value in row.items():
+        if isinstance(value, Mapping) and value:
+            fields |= _fields(value, (*above, key))
+        else:
+            fields[(*above, key)] = _cell(value)
+    return fields
+
+
+def _field_names(fields: Iterable[Field]) -> dict[Field, str]:
+    """A distinct name for every field, in the order of the data. The city inside a customer is ``customer.city``.
+    When there is also a field that is itself called ``customer.city``, that one is written with quotation marks,
+    ``"customer.city"``, whichever comes first."""
+    sharing: dict[str, list[Field]] = {}
+    for field in fields:
+        sharing.setdefault(".".join(map(str, field)), []).append(field)
+    free = _free_names(set(sharing))
+    names: dict[Field, str] = {}
+    for plain, same in sharing.items():
+        same.sort(key=lambda field: (-len(field), [(type(key).__name__, str(key)) for key in field]))
+        for at, field in enumerate(same):
+            marked = ".".join(json.dumps(str(key), ensure_ascii=False) if "." in str(key) else str(key) for key in field)
+            name = marked if len(same) > 1 else plain
+            names[field] = free(name) if name in names.values() or (at and name in sharing) else name
+    return names
 
 
 def _is_path(text: str) -> bool:
@@ -98,7 +178,7 @@ def parse_text(text: str, delimiter: str | None = None) -> Columns:
 
 def _json_values(text: str) -> list[Any]:
     """The JSON values of a text one after the other: a single document, or JSON Lines."""
-    decoder, values, begin = json.JSONDecoder(), [], _VISIBLE.search(text)
+    decoder, values, begin = json.JSONDecoder(object_pairs_hook=_object), [], _VISIBLE.search(text)
     while begin:
         value, end = decoder.raw_decode(text, begin.start())
         values.append(value)
@@ -106,21 +186,32 @@ def _json_values(text: str) -> list[Any]:
     return values
 
 
+def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """An object of a JSON text. A name that it gives to several fields gets a number from the second on."""
+    fields = dict(pairs)
+    return fields if len(fields) == len(pairs) else _distinct(pairs)
+
+
 def _json_columns(values: list[Any]) -> Columns:
     """Columns of a list of objects, lists or values, of an object of columns, or of the one list of objects in an object."""
     rows: Any = values if len(values) > 1 else values[0]
     if isinstance(rows, dict):
-        lists = {name: value for name, value in rows.items() if isinstance(value, list) and value}
-        tables = [name for name, value in lists.items() if all(isinstance(row, dict) for row in value)]
+        lists = {name: value for name, value in rows.items() if isinstance(value, list)}
+        filled = {name: value for name, value in lists.items() if value}
+        tables = [name for name, value in filled.items() if all(isinstance(row, dict) for row in value)]
         if len(tables) > 1:
             raise ValueError(f"the JSON object holds several tables ({', '.join(tables)}); give one of them")
-        if lists and not tables and len(lists) == len(rows) and len({len(value) for value in lists.values()}) == 1:
-            return {name: [_cell(value) for value in column] for name, column in lists.items()}
-        rows = lists[tables[0]] if tables else [rows]
+        if lists and not tables and len(lists) == len(rows) and len({len(value) for value in filled.values()}) < 2:
+            return {name: [_cell(value) for value in column] for name, column in lists.items()}  # some can be empty
+        if tables:
+            around = _from_objects([{name: value for name, value in rows.items() if name != tables[0]}])
+            said = {name: value for name, (value,) in around.items() if not is_missing(value) and value not in ("[]", "{}")}
+            return Table(_from_objects(lists[tables[0]]), said)
+        rows = [rows]
     if len(values) > 1 and all(isinstance(page, list) and all(isinstance(row, dict) for row in page) for page in rows):
         rows = [row for page in rows for row in page]  # answers of an API, page after page
     if all(isinstance(row, dict) for row in rows):
-        return load_table([_flat(row) for row in rows])
+        return _from_objects(rows)
     if all(isinstance(row, list) for row in rows):
         named = all(isinstance(name, str) for name in rows[0])
         cells = [[_cell(value) for value in row] for row in rows]
@@ -130,20 +221,12 @@ def _json_columns(values: list[Any]) -> Columns:
     return {"value": rows}
 
 
-def _flat(row: Mapping[str, Any], path: str = "") -> dict[str, Any]:
-    """The fields of an object, those of objects inside it under names such as ``user.name``."""
-    fields: dict[str, Any] = {}
-    for name, value in row.items():
-        fields.update(_flat(value, f"{path}{name}.") if isinstance(value, dict) and value else {path + name: _cell(value)})
-    return fields
-
-
 def _cell(value: Any) -> Any:
-    return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
+    return json.dumps(value, ensure_ascii=False, default=str) if isinstance(value, (dict, list)) else value
 
 
-def _from_header(text: str, delimiter: str | None) -> str:
-    """The text without the comments above its header, which are lines that start with #. The last of them is the
+def _above_header(text: str, delimiter: str | None) -> int:
+    """Where the header begins below its comments, which are lines that start with #. The last of them is the
     header itself when it has as many fields as the line below."""
     start = above = 0
     while text.startswith(("#", "\n"), start):
@@ -151,11 +234,11 @@ def _from_header(text: str, delimiter: str | None) -> str:
     comment, below = text[above:start].partition("\n")[0], text[start:].partition("\n")[0]
     marks = [mark for mark in delimiter or ",;\t|" if mark in below]
     if not comment or not marks:
-        return text
+        return 0
     if any(comment.count(mark) == below.count(mark) for mark in marks) and (
             comment[1:2] != " " or any(_number(field, "plain") is not None for field in re.split(r"[,;\t|]", below))):
-        return text[above:]
-    return text[start:]
+        return above
+    return start
 
 
 def _delimiter(text: str) -> str:
@@ -178,16 +261,19 @@ def _delimiter(text: str) -> str:
 def parse_csv(text: str, delimiter: str | None = None) -> Columns:
     """Columns of a CSV text; the delimiter is found when it is not given."""
     whole = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-    text = _from_header(whole, delimiter)
+    begin = _above_header(whole, delimiter)
+    text, comment = whole[begin:], "; ".join(filter(None, (line.strip("# \t").rstrip(".") for line in whole[:begin].split("\n"))))
     limit = csv.field_size_limit(min(sys.maxsize, 2**31 - 1))  # long texts are data, not an error
     try:
         delimiter = delimiter or _delimiter(text)
         rows = [row for row in csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=True) if row]
+        if rows and len(rows[0]) > 1:  # a line of spaces is an empty line too
+            rows = [row for row in rows if len(row) > 1 or row[0].strip()]
         if rows and "\n" in rows[-1][-1]:
-            _check_quotes(text, delimiter, rows[-1][-1], whole.count("\n") - text.count("\n"))
+            _check_quotes(text, delimiter, rows[-1][-1], whole.count("\n", 0, begin))
     finally:
         csv.field_size_limit(limit)
-    return _columns(rows[0], rows[1:]) if rows else {}
+    return Table(_columns(rows[0], rows[1:]) if rows else {}, comment=comment)
 
 
 def _check_quotes(text: str, delimiter: str, last: str, above: int) -> None:
@@ -201,20 +287,16 @@ def _check_quotes(text: str, delimiter: str, last: str, above: int) -> None:
             raise ValueError(f"the quotation mark opened in line {line} is never closed") from None
 
 
-def _columns(header: Sequence[Any], body: Sequence[Sequence[Any]]) -> Columns:
-    """Columns under distinct names; values beyond the header get columns of their own."""
+def _columns(header: Sequence[Any], body: Iterable[Sequence[Any]]) -> Columns:
+    """Columns under distinct names; values beyond the header get columns of their own. An empty list is no row."""
+    rows = [row for row in body if len(row)]
     width = len(header)
-    for row in body:
+    for row in rows:
         if len(row) > width and any(not is_missing(v) for v in row[width:]):
             width = len(row)
-    columns: Columns = {}
-    for i in range(width):
-        base = (str(header[i]).strip() if i < len(header) else "") or f"column_{i + 1}"
-        name, number = base, 2
-        while name in columns:
-            name, number = f"{base}_{number}", number + 1
-        columns[name] = [row[i] if i < len(row) else None for row in body]
-    return columns
+    names = ["" if name is None else str(name).strip() for name in header] + [""] * (width - len(header))
+    return _distinct((name or f"column_{i + 1}", [row[i] if i < len(row) else None for row in rows])
+                     for i, name in enumerate(names))
 
 
 def is_missing(value: Any, among_words: bool = False) -> bool:

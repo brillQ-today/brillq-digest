@@ -170,8 +170,15 @@ def table_figures(path: Path, text: str, where: str) -> list[Figure]:
     if int(head[2]) != len(sheet.names):  # read as another table: nothing else can be compared
         return reader.found
     reader.count("duplicate rows", head[3] or "0", int(sheet.raw.duplicated().sum()))
-    assert lines[1] == "Columns:"
-    place = 2
+    place = 1
+    if lines[place].startswith("Above the header: "):
+        with open(path, encoding="utf-8") as file:
+            above = re.findall(r"\w+", " ".join(itertools.takewhile(lambda line: line.startswith("#"), file)))
+        told = re.findall(r"\w+", lines[place].partition(": ")[2])
+        reader.note("comment above the header", lines[place], " ".join(above)[:200], told == above[:len(told)] and bool(told))
+        place += 1
+    assert lines[place] == "Columns:"
+    place += 1
     for i in range(len(sheet.names)):
         reader.start(lines[place])
         _column(sheet, i, reader)

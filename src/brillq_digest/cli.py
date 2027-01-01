@@ -113,7 +113,7 @@ def _digest(args: argparse.Namespace) -> int:
     if args.report:
         _series_report(args, columns, times, profiles)
     if not args.json:
-        return _print(render_several(profiles, args.budget), args.budget)
+        return _print(render_several(profiles, args.budget, columns), args.budget)
     echo(json.dumps(_plain(profiles), indent=2))
     return 0
 

@@ -36,7 +36,7 @@
   </tr>
   <tr>
     <td width="50%" valign="top"><b>📏 Fits your token budget</b><br>You set the size, names included; the least important facts go first.</td>
-    <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, JSON, rows, columns or a pandas data frame. Nothing to configure.</td>
+    <td width="50%" valign="top"><b>🔌 Takes what you have</b><br>CSV, JSON, rows, columns or a data frame of pandas, Polars or Arrow. Nothing to configure.</td>
   </tr>
 </table>
 
@@ -164,7 +164,7 @@ Both examples use the made-up data of the built-in demo (`brillq_digest.demo.ord
 pip install git+https://github.com/brillQ-today/brillq-digest
 ```
 
-Python 3.10 or newer, no dependencies. pandas data frames are accepted but not required.
+Python 3.10 or newer, no dependencies. Data frames of pandas, Polars and Arrow are accepted but not required.
 
 Run `brillq-digest` without arguments for an overview and `brillq-digest --help` for every option. Output is coloured on a terminal (set `NO_COLOR=1` to switch that off). Wrong input gets a one-line message and exit code 2, not a traceback.
 
@@ -193,11 +193,13 @@ curl -s https://api.example.com/orders | brillq-digest table -
 
 A digest that is longer than its budget is printed with a warning, and the exit code is 1.
 
-JSON may be a list of objects or of lists, JSON Lines, an object of columns, or an answer that holds one list of objects next to other fields, as APIs send it. Fields of nested objects get names such as `customer.city`.
+JSON may be a list of objects or of lists, JSON Lines, an object of columns, or an answer that holds one list of objects next to other fields, as APIs send it.
+
+**No value gets lost on the way.** Fields of nested objects get names such as `customer.city`. If the data also has a field that is itself called `customer.city`, that one is written with quotation marks, `"customer.city"`, in whatever order the two come. A name that is used twice gets a number. What stands next to the rows of a JSON answer, such as a station or a unit, and the comments above the header of a CSV file are told in a line of their own.
 
 ## 🧮 How the numbers are found
 
-- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing; in a column of words `none` is a word like any other. Comment lines (`#`) above the header of a CSV file are skipped. A column is read with one order of day and month; when every date fits both, the day comes first. Dates with different time zones are given in UTC. Infinite values are counted and left out of the statistics.
+- **Column types** are detected per column: numbers in English (`1,234.5`) or Polish (`1 234,5`) notation, dates in ISO and common day and month orders, yes or no values, categories, identifiers and free text. Values such as `NA`, `null` or `-` count as missing; in a column of words `none` is a word like any other. Comment lines (`#`) above the header of a CSV file are no rows. A column is read with one order of day and month; when every date fits both, the day comes first. Dates with different time zones are given in UTC. Infinite values are counted and left out of the statistics.
 - **Outliers** in tables lie more than three interquartile ranges beyond the quartiles.
 - **Trend** is the Theil-Sen slope, the median of the slopes between all pairs of points, which outliers do not pull.
 - **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data). The curve has to dip and rise again, so neighbours that are alike are not taken for a rhythm.
@@ -230,7 +232,7 @@ Ten small tools for people who build with AI agents. Each works on its own, has 
 | [brillQ Schema](https://github.com/brillQ-today/brillq-schema) | one JSON Schema for every model provider |
 | **brillQ Digest** | tables and time series in a few hundred tokens |
 | [brillQ Patch](https://github.com/brillQ-today/brillq-patch) | applies the patches models actually write |
-| [brillQ Flow](https://github.com/brillQ-today/brillq-flow) | stops prompt injection at the tool call |
+| [brillQ Flow](https://github.com/brillQ-today/brillq-flow) | holds back tool calls that prompt injection may have caused |
 | [brillQ Ledger](https://github.com/brillQ-today/brillq-ledger) | approvals, exactly-once actions and budgets |
 | [brillQ Fuse](https://github.com/brillQ-today/brillq-fuse) | a circuit breaker for runs that loop or overspend |
 | [brillQ Signal](https://github.com/brillQ-today/brillq-signal) | checks agent traces against the OpenTelemetry conventions |

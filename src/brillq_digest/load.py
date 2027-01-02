@@ -91,10 +91,13 @@ def _distinct(columns: Iterable[tuple[Any, list[Any]]]) -> Columns:
 
 def _free_names(taken: set[str]) -> Callable[[str], str]:
     """Gives a name that no column has yet, by a number at the end."""
+    last: dict[str, int] = {}  # where the search for the next number goes on
+
     def free(name: str) -> str:
-        number = 2
+        number = last.get(name, 1) + 1
         while f"{name}_{number}" in taken:
             number += 1
+        last[name] = number
         taken.add(f"{name}_{number}")
         return f"{name}_{number}"
 

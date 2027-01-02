@@ -18,12 +18,12 @@ _MINUS = "\u2212\u2013-"  # the minus sign, the dash that stands for it and the 
 _SIGN = "[€$£¥₹₩₽₺₴₫฿]"
 _MONEY = (rf"(?:(?:US|A|C|R|HK|NZ|S)?{_SIGN}|zł|kr\.?|Rs\.?|EUR|USD|GBP|CHF|PLN|CZK|HUF|RON|BGN|SEK|NOK|DKK|ISK|UAH|TRY|JPY|CNY|INR|KRW"
           "|AUD|NZD|CAD|BRL|MXN|ZAR|SGD|HKD|THB|AED|ILS|SAR)")
-_LETTER = r"[^\W\d_]"
-_UNIT = rf"(?:{_LETTER}|{_SIGN}|[%‰°])(?:{_LETTER}|{_SIGN}|[ /.%‰°²³^*·]|(?<=[mO])[23](?!\d))*"
-_WRITTEN = re.compile(
-    rf"(?P<open>\()?(?P<sign>[+{_MINUS}]?)\s*(?P<before>{_MONEY}|%)?\s*(?P<inner>[+{_MINUS}]?)"
+_LETTER = r"[^\W\d_]"  # ² and ³ among them
+_UNIT = rf"(?:{_LETTER}|{_SIGN}|[%‰°])(?:{_LETTER}|{_SIGN}|[{_SPACES}/.%‰°^*·]|(?<=[mO])[23](?!\d))*"
+_WRITTEN = re.compile(  # every row of blanks can be read in one way only
+    rf"(?P<open>\()?(?P<sign>[+{_MINUS}]?)\s*(?:(?P<before>{_MONEY}|%)\s*)?(?P<inner>[+{_MINUS}]?)"
     rf"(?P<digits>[.,]?\d(?:[\d.,'’{_SPACES}]*\d)?\.?)(?P<power>[eE][+-]?\d+)?"
-    rf"\s*(?P<after>{_UNIT})?\s*(?P<close>\))?(?P<last>[{_MINUS}]?)")
+    rf"\s*(?:(?P<after>{_UNIT})(?:(?<![{_SPACES}])\s+)?)?(?P<close>\))?(?P<last>[{_MINUS}]?)")
 _FIRST = r"(?:[1-9]\d{0,2}|0\d{1,2})"  # the first group of thousands, 09,380 included but not 0,380
 _MARKS = {
     ".": re.compile(rf"(?:\d+|{_FIRST}([,'’{_SPACES}])\d{{3}}(?:\1\d{{3}})*|[1-9]\d?(?:,\d\d)+,\d{{3}})?(?:\.\d*)?"),
@@ -110,11 +110,11 @@ def plain_number(value: Any) -> float | None:
 
 def _taken_apart(text: str, cells: int) -> _Text | None:
     match = _WRITTEN.fullmatch(text.strip()) if len(text) < 60 and not _DECADE.fullmatch(text.strip()) else None
-    if not match or bool(match["open"]) != bool(match["close"]) or (match["after"] or "").rstrip(". ").lower() in _NO_UNIT:
+    after = " ".join((match["after"] or "").split()) if match else ""  # a hard space or two of them say no more than one
+    if not match or bool(match["open"]) != bool(match["close"]) or after.rstrip(". ").lower() in _NO_UNIT:
         return None
     signs = [sign for sign in (match["sign"], match["inner"], match["last"]) if sign]
-    unit = (match["before"] or "") + " " * (len(match["after"] or "") > 1) + (match["after"] or "").strip()  # $M, $ million
-    unit = unit.strip()
+    unit = ((match["before"] or "") + " " * (len(after) > 1) + after).strip()  # $M, $ million
     if len(signs) + bool(match["open"]) > 1 or len(unit) > 16 or (match["before"] and match["after"] and not _AMOUNT.fullmatch(unit)):
         return None
     minus = "()" if match["open"] else "last" if match["last"] else "first" if signs and signs[0] != "+" else ""
@@ -131,7 +131,7 @@ def _taken_apart(text: str, cells: int) -> _Text | None:
 
 def _same(unit: str) -> str:
     """The unit in one spelling: m² and m^2 are m2."""
-    return unit.replace("²", "2").replace("³", "3").replace("^", "").replace(" ", "")
+    return unit.replace("²", "2").replace("³", "3").replace("^", "").replace(" ", "")  # has no other blanks
 
 
 def _is_money(unit: str) -> bool:
@@ -161,7 +161,7 @@ _ALONE = {word.capitalize() for word in _WORDS if word} | {word for word in _WOR
 
 def unit_of(text: Any) -> str:
     """The unit when a cell holds nothing else, as in the line below the header of some files: "[kW]" is kW."""
-    bare = text.strip().strip("[]()").strip() if isinstance(text, str) else ""
+    bare = " ".join(text.strip().strip("[]()").split()) if isinstance(text, str) else ""
     known = _same(bare) in _UNITS or (bare and all(part in _UNITS or _POWER.fullmatch(part) or _SCALED.fullmatch(part) for part in _same(bare).split("/")))
     return bare if known else ""
 

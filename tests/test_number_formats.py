@@ -26,6 +26,8 @@ TABLES = [
     ("German, euro behind", "Monat,Umsatz\nJan,\"1.234,56 €\"\nFeb,12 €\nMrz,\"1.000.000,00 €\"\n", {"Umsatz": ([1234.56, 12, 1e6], "€")}),
     ("German populations", "Ort\tEinwohner\nA\t950\nB\t12.500\nC\t1.200.000\nD\t83.100\n", {"Einwohner": ([950, 12500, 1200000, 83100], "")}),
     ("German millions in words", "Jahr;Umsatz\n2024;12,5 Mio. €\n2025;13 Mio. €\n", {"Umsatz": ([12.5, 13], "Mio. €")}),
+    ("German millions with hard spaces", f"Jahr;Umsatz\n2024;12,5{NO_BREAK}Mio.{NO_BREAK}€\n2025;13 Mio. €\n2026;1,5{NARROW}Mrd.{NO_BREAK}€\n", {"Umsatz": ([12.5, 13, 1500], "Mio. €")}),
+    ("Polish millions, two spaces", f"rok;obrót\n2024;12,5 mln{NO_BREAK}zł\n2025;13 mln  zł\n2026;9 mln zł\n", {"obrót": ([12.5, 13, 9], "mln zł")}),
     ("Austrian, euro in front", "Posten;Betrag\na;€ 1.234,50\nb;-€ 99,90\n", {"Betrag": ([1234.5, -99.9], "€")}),
     ("Polish invoices", f"nr;netto;VAT\n1;1{NO_BREAK}234,56 zł;23%\n2;99,90 zł;8%\n3;12{NO_BREAK}000,00 zł;23%\n", {"netto": ([1234.56, 99.9, 12000], "zł"), "VAT": ([23, 8, 23], "%")}),
     ("Polish with plain spaces", "miasto;PKB\nA;1 234 567,8\nB;950,25\nC;12 345\n", {"PKB": ([1234567.8, 950.25, 12345], "")}),

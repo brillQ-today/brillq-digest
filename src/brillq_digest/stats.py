@@ -309,6 +309,11 @@ def rdp(points: list[tuple[float, float]], keep: int) -> list[int]:
     return sorted(chosen)
 
 
+def counted(number: object, word: str) -> str:
+    """``1 row`` or ``2 rows``. The number may be written already, like ``1,234``."""
+    return f"{number} {word}{'s' * (str(number) != '1')}"
+
+
 def fmt(value: float | int | None, digits: int = 4) -> str:
     """Compact number: 4 significant digits, thousands as k, M, B."""
     if value is None or (isinstance(value, float) and math.isnan(value)):

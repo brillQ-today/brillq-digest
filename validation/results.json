@@ -634,7 +634,7 @@
     "real_tokens_per_estimated_token": {
       "all": {
         "digests": 1458,
-        "mean_error": 0.0199,
+        "mean_error": 0.0197,
         "median": 0.995,
         "p5": 0.964,
         "p95": 1.049,
@@ -642,15 +642,15 @@
       },
       "development": {
         "digests": 663,
-        "mean_error": 0.019,
+        "mean_error": 0.0188,
         "median": 0.996,
-        "p5": 0.965,
+        "p5": 0.966,
         "p95": 1.046,
         "max": 1.123
       },
       "held_out": {
         "digests": 795,
-        "mean_error": 0.0206,
+        "mean_error": 0.0205,
         "median": 0.994,
         "p5": 0.961,
         "p95": 1.052,
@@ -735,7 +735,7 @@
           },
           "spent_by_shortened_ones": {
             "median": 0.83,
-            "p5": 0.695,
+            "p5": 0.7,
             "p95": 0.905,
             "max": 0.96
           }
@@ -815,7 +815,7 @@
           },
           "spent_by_shortened_ones": {
             "median": 0.876,
-            "p5": 0.776,
+            "p5": 0.777,
             "p95": 0.928,
             "max": 0.943
           }
@@ -1032,7 +1032,7 @@
           "spent_by_shortened_ones": {
             "median": 0.975,
             "p5": 0.897,
-            "p95": 1.0,
+            "p95": 0.998,
             "max": 1.0
           }
         },
@@ -1058,7 +1058,7 @@
           "spent_by_shortened_ones": {
             "median": 0.975,
             "p5": 0.859,
-            "p95": 1.0,
+            "p95": 0.998,
             "max": 1.0
           }
         },
@@ -1162,7 +1162,7 @@
             ]
           },
           "spent_by_shortened_ones": {
-            "median": 0.988,
+            "median": 0.986,
             "p5": 0.914,
             "p95": 1.0,
             "max": 1.0
@@ -5628,6 +5628,6 @@
       }
     },
     "digests_read": 75,
-    "of_these_this_version_writes_otherwise": 0
+    "of_these_this_version_writes_otherwise": 1
   }
 }

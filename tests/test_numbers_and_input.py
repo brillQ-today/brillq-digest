@@ -149,7 +149,7 @@ def test_words_that_stand_for_a_missing_value_only_among_numbers():
     assert "- therapy (category, 2 values, 33.3% missing): none 50%, drug 50%" in text
     assert "- element (category, 3 values, 33.3% missing): Na 50%, Cl 25%, K 25%" in text
     assert "- price (numeric, 50.0% missing): only 3 values: 1.5 (33%)" in text and "- day (date/time, 33.3% missing)" in text
-    assert "- all (category, 1 values): none 100%" in text and "- gone (empty)" in text
+    assert "- all (category, 1 value): none 100%" in text and "- gone (empty)" in text
     assert "- score by therapy: none 1.05, drug 0.05 (therapy explains 99% of the variance)" in text
 
 

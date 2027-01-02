@@ -27,6 +27,7 @@ from .load import (
 from .notation import Numbers, is_missing, read_numbers
 from .stats import (
     correlation,
+    counted,
     explained,
     fmt,
     longer_tail,
@@ -297,7 +298,7 @@ def column_line(info: dict[str, Any], name: str | None = None) -> str:
                  f"p75 {fmt(info['p75'])}", f"max {fmt(info['max'])}", f"mean {fmt(info['mean'])}", f"std {fmt(info['std'])}"]
         if info.get("values"):
             listed = ", ".join(f"{fmt(v)} ({_percent(share)})" for v, share in info["values"])
-            parts = [f"only {len(info['values'])} values: {listed}", *parts[-2:]]
+            parts = [f"only {counted(len(info['values']), 'value')}: {listed}", *parts[-2:]]
         extra = []
         for side, fence, count, farthest in (("above", "high_fence", "outliers_high", "highest"), ("below", "low_fence", "outliers_low", "lowest")):
             if info[count]:
@@ -323,7 +324,7 @@ def column_line(info: dict[str, Any], name: str | None = None) -> str:
     if kind == "categorical":
         top = ", ".join(f"{_short(value)} {_percent(share)}" for value, share in info["top"][:5])
         more = f", +{info['distinct'] - 5} more" if info["distinct"] > 5 else ""
-        return f"- {name} (category, {info['distinct']} values{missing}): {top}{more}"
+        return f"- {name} (category, {counted(info['distinct'], 'value')}{missing}): {top}{more}"
     if kind == "datetime":
         span = f"{label(info['min'])} to {label(info['max'])}{zone(info['min'])}"
         step = ""
@@ -333,7 +334,7 @@ def column_line(info: dict[str, Any], name: str | None = None) -> str:
         elif "step_seconds" in info:
             step = f", every {_step_label(info['step_seconds'])}" + ("" if info.get("regular") else " (irregular)")
             if info.get("gaps"):
-                step += f", {info['gaps']} gaps"
+                step += f", {counted(info['gaps'], 'gap')}"
         if info["bad"]:
             step += "; 1 not a date" if info["bad"] == 1 else f"; {info['bad']} not dates"
         return f"- {name} (date/time{missing}): {span}{step}"
@@ -354,8 +355,9 @@ def _heading(profile: dict[str, Any], budget: float, name: str) -> str:
     """The first line. In a small budget the name gets shorter, and the duplicate rows go."""
     said = [": empty."]
     if profile["columns"]:
-        size = f": {profile['rows']:,} rows x {len(profile['columns'])} columns"
-        said = [f"{size} ({profile['duplicates']:,} duplicate rows)."] * bool(profile["duplicates"]) + [f"{size}."]
+        rows, twice = (format(profile[key], ",") for key in ("rows", "duplicates"))
+        size = f": {counted(rows, 'row')} x {counted(len(profile['columns']), 'column')}"
+        said = [f"{size} ({counted(twice, 'duplicate row')})."] * bool(profile["duplicates"]) + [f"{size}."]
     for rest in said:
         line = shorten(name, min(NAME_TOKENS, budget / 4, budget - most_tokens(rest))) + rest
         if most_tokens(line) <= budget:

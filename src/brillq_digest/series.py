@@ -26,6 +26,7 @@ from .load import (
 from .notation import Numbers, is_missing
 from .stats import (
     best_period,
+    counted,
     fmt,
     mad,
     mean,
@@ -286,7 +287,7 @@ def _lines(profile: dict[str, Any], name: str, brevity: int = 0) -> list[str]:
     """The lines of the digest, the most important first. With more ``brevity`` the shape gets fewer points and
     then goes, fewer of the anomalies are listed, the recent change goes and the level loses its places."""
     n = profile["points"]
-    head = f"Series {name}{f' ({unit})' if (unit := profile.get('unit')) else ''}: {n:,} points"
+    head = f"Series {name}{f' ({unit})' if (unit := profile.get('unit')) else ''}: {counted(f'{n:,}', 'point')}"
     if profile.get("start") is not None:
         head += f", {_label(profile['start'], 0)} to {_label(profile['end'], n - 1)}{zone(profile['start'])}"
     from .table import _step_label, unclear
@@ -294,11 +295,11 @@ def _lines(profile: dict[str, Any], name: str, brevity: int = 0) -> list[str]:
     if profile.get("step_seconds"):
         head += f", every {_step_label(profile['step_seconds'])}" + ("" if profile["regular"] else " (irregular)")
         if profile.get("gaps"):
-            head += f", {profile['gaps']} gaps ({profile['gap_points']} points missing)"
+            head += f", {counted(profile['gaps'], 'gap')} ({counted(profile['gap_points'], 'point')} missing)"
     if profile.get("repeated_times"):
-        head += f", {profile['repeated_times']} repeated times"
+        head += f", {counted(profile['repeated_times'], 'repeated time')}"
     if profile.get("missing"):
-        head += f", {profile['missing']} rows without a number" + (" or a date" if profile["start"] is not None else "")
+        head += f", {counted(profile['missing'], 'row')} without a number" + (" or a date" if profile["start"] is not None else "")
     for what in ("scale", "dates"):
         if doubt := profile.get("unclear" if what == "scale" else "unclear_dates"):
             head += f"; {what} unclear, {unclear(doubt)}"
@@ -355,7 +356,7 @@ def _told(profile: dict[str, Any], budget: float, name: str) -> str:
     name = shorten(name, min(NAME_TOKENS, budget / 4))
     size = ": no numeric values."
     if profile["points"]:
-        size = f": {profile['points']:,} points."
+        size = f": {counted(format(profile['points'], ','), 'point')}."
         for brevity in range(7):
             text = "\n".join(_lines(profile, name, brevity))
             if most_tokens(text) <= budget:

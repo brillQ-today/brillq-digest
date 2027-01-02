@@ -72,7 +72,7 @@ def test_an_empty_object_next_to_a_filled_one_is_no_field():
     ("a,b\n", {"a": [], "b": []}, 0), ("a\n1\n   \n2\n", {"a": ["1", "", "2"]}, 3)])
 def test_no_row_is_made_up(text, columns, rows):
     assert load_table(text) == columns and profile_table(text)["rows"] == rows
-    assert digest_table(text).startswith(f"Table: {rows} rows x {len(columns)} columns")
+    assert digest_table(text).startswith(f"Table: {rows} row{'s' * (rows != 1)} x {len(columns)} column{'s' * (len(columns) != 1)}.")
 
 
 def test_empty_columns_beside_filled_ones_are_told_as_empty():

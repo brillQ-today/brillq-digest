@@ -166,7 +166,7 @@ def table_figures(path: Path, text: str, where: str) -> list[Figure]:
     sheet, reader = Sheet(path), Reader(where)
     lines = text.split("\n")
     reader.start(lines[0])
-    head = reader.need(r".*?: ([\d,]+) rows x (\d+) columns(?: \(([\d,]+) duplicate rows\))?\.")
+    head = reader.need(r".*?: ([\d,]+) rows? x (\d+) columns?(?: \(([\d,]+) duplicate rows?\))?\.")
     reader.end()
     reader.count("rows", head[1], sheet.rows)
     reader.count("columns", head[2], len(sheet.names))
@@ -214,7 +214,7 @@ def _column(sheet: Sheet, i: int, r: Reader) -> None:
         sheet.units[i] = unit[1]
         r.note("unit", unit[1], f"in {texts.str.contains(unit[1].removesuffix('s'), regex=False).mean():.1%} of the values",
                texts.str.contains(unit[1].removesuffix("s"), regex=False).mean() >= 0.95)
-    if counted := r.take(r", (\d+) (?:values|unique|distinct)"):
+    if counted := r.take(r", (\d+) (?:values?|unique|distinct)"):
         r.count("distinct values", counted[1], texts.nunique())
     absent = int(sheet.missing(i).sum())
     if exact := r.take(r", (\d+) missing \((\d+\.\d\d)%\)"):
@@ -278,7 +278,7 @@ def _numeric(sheet: Sheet, i: int, kind: str, r: Reader) -> None:
     r.need(r"\): ")
     r.note("type", kind, "integer" if (x == np.round(x)).all() else "numeric", (kind == "integer") == bool((x == np.round(x)).all()))
     q1, q3 = np.percentile(x, 25), np.percentile(x, 75)
-    if few := r.take(r"only (\d+) values: "):
+    if few := r.take(r"only (\d+) values?: "):
         values, counts = np.unique(x, return_counts=True)
         r.count("distinct values", few[1], len(values))
         for value, count in zip(values, counts):
@@ -332,7 +332,7 @@ def _dates(texts: pd.Series[str], r: Reader) -> None:
         r.count("distinct dates", repeated[1], texts.nunique())
         r.note("rows per date", repeated[2], f"{len(texts) / texts.nunique():.2f}",
                abs(int(repeated[2]) - len(texts) / texts.nunique()) <= 0.5)
-    elif step := r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps)?"):
+    elif step := r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps?)?"):
         _step(moments.to_numpy("datetime64[us]"), step, r)
     odd = r.take(r"; (\d+) not (?:a date|dates)")
     r.count("values that are not dates", odd[1] if odd else "0", len(texts) - len(moments))
@@ -475,18 +475,18 @@ def series_figures(values: Sequence[float], times: Sequence[datetime] | None, te
     usual_step = float(lengths[counts.argmax()])  # in days, or in points without times
     lines = {line.split(":", 1)[0].split(" of the ")[0].split(" (")[0]: line for line in text.split("\n")[1:]}
     r.start(text.split("\n")[0])
-    head = r.need(rf"Series .*?: ([\d,]+) points(?:, ({MOMENT}) to ({MOMENT}))?")
+    head = r.need(rf"Series .*?: ([\d,]+) points?(?:, ({MOMENT}) to ({MOMENT}))?")
     r.count("points", head[1], n)
     if stamps is not None:
         r.note("first date", head[2], stamps[0], pd.Timestamp(head[2]) == stamps[0])
         r.note("last date", head[3], stamps[-1], pd.Timestamp(head[3]) == stamps[-1])
-        step = r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps(?= \())?")
+        step = r.take(r", every (?:(\d+(?:\.\d+)?) )?(second|minute|hour|day|week|month|year)s?( \(irregular\))?(?:, (\d+) gaps?(?= \())?")
         if step:
             _step(stamps.to_numpy("datetime64[us]"), step, r)
         grid = _grid(stamps, float(step[1] or 1), step[2]) if step and not step[3] else place
-        if absent := r.take(r" \((\d+) points missing\)"):
+        if absent := r.take(r" \((\d+) points? missing\)"):
             r.count("points missing", absent[1], grid[-1] + 1 - len(np.unique(grid)))
-        repeated = r.take(r", (\d+) repeated times")
+        repeated = r.take(r", (\d+) repeated times?")
         if not repeated:
             place = grid
         r.count("repeated times", repeated[1] if repeated else "0", int((np.diff(x) == 0).sum()))

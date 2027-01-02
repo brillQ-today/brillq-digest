@@ -73,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     series.add_argument("--budget", type=int, default=800, help="tokens at most for all of them together, names included (default 800)")
     series.add_argument("--sensitivity", choices=tuple(SENSITIVITY), default="normal",
                         help="how small a lasting change of level or trend may be to be told (default normal)")
-    series.add_argument("--json", action="store_true")
+    series.add_argument("--json", action="store_true", help="print the full profiles as JSON")
     _common_options(series)
     report_option(series)
     return parser

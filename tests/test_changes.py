@@ -175,3 +175,18 @@ def test_changes_are_written_on_the_picture():
     picture = draw_series(profile, bent, times, "text").svg()
     assert "from 0 to 2 per day" in picture and "from 2 to -3 per day" in picture
     assert "from 1625 to 1278" in draw_series(profile_series(DRIVERS, MONTHS), DRIVERS, MONTHS, "text").svg()
+
+
+@pytest.mark.parametrize("seed", [4, 7, 19, 22, 32])
+def test_a_fall_inside_a_rise_does_not_take_the_other_changes_with_it(seed):
+    """A price rises, falls back at once and rises faster, crashes and recovers, with noise that wanders. The means on both
+    sides of the fall are alike, so it is no level shift, but the turns around it lean on that cut: without it they
+    are too weak to stay, and nothing would be told of the whole course."""
+    rng, wander, prices = random.Random(seed), 0.0, []
+    for i in range(300):
+        course = 20 + 0.5 * max(0, i - 60) + 0.4 * max(0, i - 150) - 3.9 * max(0, i - 210) + 3.4 * max(0, i - 230) - 14 * (i >= 150)
+        wander = 0.8 * wander + rng.gauss(0, 2.0)
+        prices.append(round(course + wander, 2))
+    told = profile_series(prices)["changes"]
+    assert [change["kind"] for change in told] == ["trend"] * 4
+    assert all(abs(int(change["at"][1:]) - at) <= near for change, (at, near) in zip(told, ((60, 15), (150, 2), (210, 3), (230, 3))))

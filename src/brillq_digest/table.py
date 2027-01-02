@@ -28,6 +28,7 @@ from .notation import Numbers, is_missing, read_numbers
 from .stats import (
     correlation,
     counted,
+    digits_for,
     explained,
     fmt,
     longer_tail,
@@ -78,7 +79,7 @@ def _numeric_summary(values: list[float]) -> dict[str, Any]:
         skew = "unclear" if (m > med) != (longer_tail(values) > 0) else "right-skewed" if m > med else "left-skewed"
     return {
         "count": len(values),
-        "min": ordered[0], "p5": quantile(ordered, 0.05), "p25": q1, "median": med, "mean": m,
+        "digits": digits_for(ordered), "min": ordered[0], "p5": quantile(ordered, 0.05), "p25": q1, "median": med, "mean": m,
         "p75": q3, "p95": quantile(ordered, 0.95), "max": ordered[-1], "std": s,
         "zeros": sum(1 for v in values if v == 0), "negatives": sum(1 for v in values if v < 0),
         "outliers_low": sum(1 for v in values if v < low_fence) if iqr else 0,
@@ -241,11 +242,11 @@ def _examples(columns: Columns, infos: list[dict[str, Any]], numbers: dict[str, 
     return out
 
 
-def _value(value: Any) -> str:
+def _value(value: Any, digits: int) -> str:
     if isinstance(value, datetime):
         return label(value)
     if isinstance(value, float):
-        return fmt(value)
+        return fmt(value, digits)
     return _short(value)
 
 
@@ -294,16 +295,16 @@ def column_line(info: dict[str, Any], name: str | None = None) -> str:
         share = info["missing"] / info["rows"]
         missing = f", {info['missing']} missing ({share:.2%})" if share < 0.01 else f", {min(share, 0.999):.1%} missing"
     if kind == "numeric":
-        parts = [f"min {fmt(info['min'])}", f"p25 {fmt(info['p25'])}", f"median {fmt(info['median'])}",
-                 f"p75 {fmt(info['p75'])}", f"max {fmt(info['max'])}", f"mean {fmt(info['mean'])}", f"std {fmt(info['std'])}"]
+        digits = info["digits"]
+        parts = [f"{what} {fmt(info[what], digits)}" for what in ("min", "p25", "median", "p75", "max", "mean")] + [f"std {fmt(info['std'])}"]
         if info.get("values"):
-            listed = ", ".join(f"{fmt(v)} ({_percent(share)})" for v, share in info["values"])
+            listed = ", ".join(f"{fmt(v, digits)} ({_percent(share)})" for v, share in info["values"])
             parts = [f"only {counted(len(info['values']), 'value')}: {listed}", *parts[-2:]]
         extra = []
         for side, fence, count, farthest in (("above", "high_fence", "outliers_high", "highest"), ("below", "low_fence", "outliers_low", "lowest")):
             if info[count]:
-                which = f" ({', '.join(map(fmt, info[farthest]))}{', ...' * (info[count] > 3)})" if info[count] > 1 else ""
-                extra.append(f"{info[count]} far {side} {fmt(info[fence])}{which}")
+                which = f" ({', '.join(fmt(v, digits) for v in info[farthest])}{', ...' * (info[count] > 3)})" if info[count] > 1 else ""
+                extra.append(f"{info[count]} far {side} {fmt(info[fence], digits)}{which}")
         if info["negatives"]:
             extra.append(f"{info['negatives']} negative")
         if info["zeros"] > 0.05 * info["count"]:
@@ -406,6 +407,7 @@ def _laid_out(profile: dict[str, Any], budget: float, name: str) -> str:
         return True
 
     names = call(info["name"] for info in profile["columns"])
+    digits = {info["name"]: info.get("digits", 4) for info in profile["columns"]}
     for line in (*outside(profile.get("beside", {}), profile.get("comment", ""), 0.12 * budget), *_notation(profile, names, 0.12 * budget)):
         add(line, budget)
     above = len(lines)
@@ -426,7 +428,7 @@ def _laid_out(profile: dict[str, Any], budget: float, name: str) -> str:
         strength = "strong" if abs(r) >= 0.8 else "moderate"
         extra.append(f"- {names[str(a)]} and {names[str(b)]}: r = {r:.2f} ({strength} {'positive' if r > 0 else 'negative'})")
     for group in profile.get("groups", ()):
-        means = ", ".join(f"{_short(member)} {fmt(m)}" for member, m, _ in group["means"][:6])
+        means = ", ".join(f"{_short(member)} {fmt(m, digits[group['value']])}" for member, m, _ in group["means"][:6])
         value, by = names[str(group["value"])], names[str(group["by"])]
         extra.append(f"- {value} by {by}: {means} ({by} explains {_percent(group['eta2'])} of the variance)")
     if extra and add(f"Relationships:\n{extra[0]}", budget):
@@ -437,7 +439,7 @@ def _laid_out(profile: dict[str, Any], budget: float, name: str) -> str:
     for which, row in profile.get("examples", ()):
         side, _, column = which.partition(" ")
         what = f"{side} {names[column]}" if side in ("highest", "lowest") else which
-        line = f"Example ({what}): " + ", ".join(f"{names[str(k)]}={_value(v)}" for k, v in row.items())
+        line = f"Example ({what}): " + ", ".join(f"{names[str(k)]}={_value(v, digits[k])}" for k, v in row.items())
         if not add(line if len(line) <= 300 else line[:297] + "...", budget):
             break
         if which == "first row":

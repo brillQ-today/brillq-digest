@@ -156,7 +156,7 @@ def test_readme_examples_are_real_output():
 
     import pytest
 
-    from brillq_digest.demo import orders_csv, traffic_series
+    from brillq_digest.demo import meter_series, orders_csv, traffic_series
 
     readme = Path(__file__).resolve().parent.parent / "README.md"
     if not readme.exists():
@@ -165,6 +165,7 @@ def test_readme_examples_are_real_output():
     values, times = traffic_series()
     assert digest_table(orders_csv(), budget=500, name="orders.csv") in text
     assert digest_series(values, times, name="requests_per_hour", budget=410) in text
+    assert digest_series(*meter_series(), name="house_kwh") in text
 
 
 def test_one_thing_is_told_as_one():

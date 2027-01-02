@@ -236,7 +236,7 @@ def share(flags: Iterable[bool]) -> dict[str, Any]:
 
 
 def printed_changes(text: str, times: Sequence[datetime] | None) -> list[int]:
-    lines = [x for x in text.split("\n") if x.startswith(("Level shifts: ", "Trend changes "))]
+    lines = [x for x in text.split("\n") if x.startswith(("Level shifts", "Trend changes"))]
     marks = re.findall(rf"at ({AT}) {NUMBER} -> ", " ".join(lines))
     return sorted(int(m[1:]) if times is None else list(times).index(datetime.fromisoformat(m)) for m in marks)
 
@@ -467,8 +467,8 @@ def ours(level: str) -> str:
 
 
 def part_made(_: dict[str, Path]) -> dict[str, Any]:
-    """Series made for the purpose: noise in which each value hangs on the one before it more or less closely, with and
-    without one jump. 200 of each kind."""
+    """Series made for the purpose, 200 of each kind: noise in which each value hangs on the one before it more or less
+    closely, with and without one jump."""
     def made(points: int, hanging: float, jump: float, number: int) -> tuple[list[float], int]:
         rng = random.Random(f"{points} {hanging} {jump} {number}")
         value, values = rng.gauss(0, 1), []
@@ -492,6 +492,53 @@ def part_made(_: dict[str, Path]) -> dict[str, Any]:
                 level: share(len(found) == 1 and not bent and abs(found[0] - at) <= points / 20 for (_, at), (found, bent) in zip(cases, all_found))
                 for level, all_found in told.items()}
     return {"changes_in_made_series": kinds}
+
+
+def part_everyday(_: dict[str, Path]) -> dict[str, Any]:
+    """Hourly series of 90 days as shops and meters write them, made for the purpose, 100 of each kind: with and without one
+    change that comes on one day."""
+    hours = [datetime(2026, 3, 2) + timedelta(hours=i) for i in range(24 * 90)]
+
+    def shop(more: float, number: int) -> tuple[list[float], int]:
+        """What a shop takes in that is closed at night. The days of a week differ, each day by a tenth and each hour by a
+        fifth; half of the shops are closed on Sundays. The change comes on a weekday."""
+        rng = random.Random(f"shop {more} {number}")
+        week = [rng.uniform(0.8, 1.3) for _ in range(6)] + [rng.choice((0, 0.9))]
+        at = rng.choice([day for day in range(22, 68) if day % 7 != 6])
+        days = [week[day % 7] * rng.gauss(1, 0.1) * (1 + more if day >= at else 1) for day in range(90)]
+        return [round(100 * days[i // 24] * math.sin(math.pi * (i % 24 - 8) / 13) * rng.gauss(1, 0.2), 2) if 9 <= i % 24 <= 20 else 0.0
+                for i in range(len(hours))], at
+
+    def house(car: bool, number: int) -> tuple[list[float], int]:
+        """What a house takes from the grid: most in the evening, and more on three evenings of ten, when a washing machine
+        runs. A car is charged from midnight to four on nine nights of ten, from one day on."""
+        rng = random.Random(f"house {car} {number}")
+        at = rng.randint(22, 67)
+        washed, charged = ([rng.random() < part for _ in range(90)] for part in (0.3, 0.9))
+        charged[at] = True
+        usual = [0.35 + 0.5 * math.exp(-((hour - 19) ** 2) / 8) + 0.25 * math.exp(-((hour - 7) ** 2) / 3) for hour in range(24)]
+        return [round(usual[i % 24] + rng.uniform(0, 0.2) + (1.2 if i % 24 == 20 and washed[i // 24] else 0)
+                      + (1.8 if car and i // 24 >= at and i % 24 < 4 and charged[i // 24] else 0), 2) for i in range(len(hours))], at
+
+    kinds: dict[str, Any] = {}
+    shops, houses = "a shop that is closed at night, ", "a house with a washing machine, "
+    makes: dict[str, Callable[[int], tuple[list[float], int]]] = {
+        shops + "no change": lambda k: shop(0, k), shops + "25% more from one day on": lambda k: shop(0.25, k), shops + "50% more from one day on": lambda k: shop(0.5, k),
+        houses + "no change": lambda k: house(False, k), houses + "a car charged at night from one day on": lambda k: house(True, k)}
+    for kind, make in makes.items():
+        cases = [make(number) for number in range(100)]
+        texts = {level: [digest_series(values, hours, budget=1000, sensitivity=level) for values, _ in cases] for level in SENSITIVITY}
+        told = {level: [[f // 24 for f in printed_changes(text, hours)] for text in of_level] for level, of_level in texts.items()}
+        if "no change" in kind:
+            kinds[kind] = {level: share(map(bool, found)) for level, found in told.items()}
+            continue
+        kinds[kind] = {level: share(any(abs(day - at) <= 1 for day in days) for (_, at), days in zip(cases, found)) for level, found in told.items()}
+        kinds[kind + ", told as one level shift and nothing else"] = {
+            level: share(len(days) == 1 and abs(days[0] - at) <= 1 and "Trend changes" not in text for (_, at), days, text in zip(cases, found, texts[level]))
+            for level, found in told.items()}
+        if "car" in kind:
+            kinds[kind + ", with its hours"] = {level: share("(most of it at 00:00 to 03:00)" in text for text in of_level) for level, of_level in texts.items()}
+    return {"changes_in_everyday_series": kinds}
 
 
 def part_anomalies(folders: dict[str, Path]) -> dict[str, Any]:
@@ -558,7 +605,7 @@ def named_periods(rhythm: str, cases: Iterable[tuple[str, list[float], list[date
         some = [r for r in rows if part in ("all", half(r[0]))]
         out[part] = {method: {"names_a_period": share(r[2][method] is not None for r in some)}
                      | ({"right_period": share(r[2][method] in r[1] for r in some)} if rhythm != "yearly" else {})
-                     | ({"day": share(r[2][method] == 24 for r in some)} if rhythm == "hourly" else {}) for method in rows[0][2]}
+                     | ({"day": share(r[2][method] == 24 for r in some)} if "hourly" in rhythm else {}) for method in rows[0][2]}
     return {f"seasonality_{rhythm}": out}
 
 
@@ -566,7 +613,18 @@ def part_hourly(folders: dict[str, Path]) -> dict[str, Any]:
     with open(folders["m4"] / "Dataset" / "M4-info.csv", encoding="utf-8", newline="") as file:
         start = {r["M4id"]: datetime.strptime(r["StartingDate"], "%d-%m-%y %H:%M") for r in csv.DictReader(file) if r["M4id"].startswith("H")}
     series = competition_series(folders["m4"], "Hourly-train.csv", lambda _: True)
-    return named_periods("hourly", ((n, v, [start[n] + timedelta(hours=i) for i in range(len(v))], {24, 168}) for n, v in series.items()))
+    cases = [(n, v, [start[n] + timedelta(hours=i) for i in range(len(v))], {24, 168}) for n, v in series.items()]
+
+    def with_gaps(name: str, values: list[float], times: list[datetime], right: set[int]) -> tuple[str, list[float], list[datetime], set[int]]:
+        """The same series without four stretches of 1 to 30 hours."""
+        rng, missing = random.Random(name), set[int]()
+        for _ in range(4):
+            first = rng.randrange(24, len(values) - 54)
+            missing.update(range(first, first + rng.randint(1, 30)))
+        left = [i for i in range(len(values)) if i not in missing]
+        return name, [values[i] for i in left], [times[i] for i in left], right
+
+    return named_periods("hourly", cases) | named_periods("hourly_with_gaps", (with_gaps(*case) for case in cases))
 
 
 def part_calendar(folders: dict[str, Path]) -> dict[str, Any]:
@@ -641,10 +699,10 @@ def part_answers(folders: dict[str, Path]) -> dict[str, Any]:
 
 TASKS: dict[str, Callable[[dict[str, Path]], dict[str, Any]]] = {
     "hourly": part_hourly, "series": part_series, "tables": part_tables, "anomalies": part_anomalies, "calendar": part_calendar,
-    "notations": part_notations, "changes": part_changes, "made": part_made, "answers": part_answers}
+    "notations": part_notations, "changes": part_changes, "made": part_made, "everyday": part_everyday, "answers": part_answers}
 ORDER = ("figures_in_tables", "figures_in_series", "tokens_of_tables", "tokens_of_series", "numbers_in_other_notations", "changes_marked_by_people",
-         "changes_in_made_series", "anomalies",
-         "seasonality_hourly", "seasonality_monthly", "seasonality_quarterly", "seasonality_yearly", "seasonality_r_series",
+         "changes_in_made_series", "changes_in_everyday_series", "anomalies",
+         "seasonality_hourly", "seasonality_hourly_with_gaps", "seasonality_monthly", "seasonality_quarterly", "seasonality_yearly", "seasonality_r_series",
          "answering_models", "answers_about_tables", "answers_about_series", "answers_about_cells")
 
 
@@ -702,19 +760,21 @@ def show(results: dict[str, Any]) -> Iterator[str]:
         for level, told in part["told"].items():
             yield (f"  {level:<7} tells {told['changes']} changes, {told['of_them_within_5_points_of_a_mark']} within 5 points of a mark; a change where most people "
                    f"see one {cell(told['a_change_where_most_people_see_one'])}, where most see none {cell(told['a_change_where_most_people_see_none'])}")
-    if made := results.get("changes_in_made_series"):
-        yield "\nMade series in which a change is told (with a jump: near it)"
-        for kind, levels in made.items():
-            yield f"  {kind:<82}  " + "  ".join(f"{level} {cell(found):<19}" for level, found in levels.items())
+    for which, title in (("made", "Made series in which a change is told (with a jump: near it)"),
+                         ("everyday", "Made hourly series of 90 days in which a change is told (after one: within a day of it)")):
+        if kinds := results.get(f"changes_in_{which}_series"):
+            yield f"\n{title}"
+            for kind, levels in kinds.items():
+                yield f"  {kind:<112}  " + "  ".join(f"{level} {cell(found):<19}" for level, found in levels.items())
     for half_name, part in results.get("anomalies", {}).items():
         yield f"\nAnomalies, {half_name}: {part['series']} series, {part['windows']} labelled windows"
         for name, m in part["methods"].items():
             yield (f"  {name:<40} windows found {cell(m['windows_found']):<22} alarms inside {cell(m['alarms_inside_a_window']):<22} "
                    f"false alarms per series {m.get('false_alarms_per_series', '-')}")
         yield f"  further points mentioned by Digest per series: {part['further_points_mentioned_per_series']}"
-    for rhythm in ("hourly", "monthly", "quarterly", "yearly"):
+    for rhythm in ("hourly", "hourly_with_gaps", "monthly", "quarterly", "yearly"):
         for half_name, methods in results.get(f"seasonality_{rhythm}", {}).items():
-            yield f"\nSeasonality, {rhythm} series, {half_name}: {methods['brillQ Digest']['names_a_period']['n']}"
+            yield f"\nSeasonality, {rhythm.replace('_', ' ')}, {half_name}: {methods['brillQ Digest']['names_a_period']['n']}"
             for name, m in methods.items():
                 yield (f"  {name:<30} names a period {cell(m['names_a_period']):<22}"
                        + (f" right {cell(m['right_period']):<22}" if "right_period" in m else "") + (f" day {cell(m['day'])}" if "day" in m else ""))

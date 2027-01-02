@@ -32,7 +32,7 @@
 <table>
   <tr>
     <td width="50%" valign="top"><b>🧮 Computed, not guessed</b><br>Ranges, quantiles, categories, correlations and outliers, worked out in code.</td>
-    <td width="50%" valign="top"><b>📈 Reads time series</b><br>Trend, season, anomalies and lasting changes of level or pace, each with its moment.</td>
+    <td width="50%" valign="top"><b>📈 Reads time series</b><br>Trend, rhythm, anomalies and lasting changes, each with its moment. Also where rows are missing, a meter stood still or nothing happens at night.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><b>🌍 Numbers from anywhere</b><br><code>1.234,56 €</code>, <code>12,5 %</code>, <code>(1 200)</code>: the whole column tells how to read them, and units are kept.</td>
@@ -98,7 +98,7 @@ brillq-digest demo --report demo.html
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/measured-phone-dark.svg">
     <source media="(max-width: 700px)" srcset="docs/measured-phone-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
-    <img src="docs/measured-light.svg" alt="67,034 of 67,072 figures about public tables are right. Figures that are right (checked with pandas, SciPy and statsmodels, for 486 public tables): brillQ Digest 99.9%. Right answers of AI models (133 questions about 27 tables, put to five open models): with the digest, 800 tokens 37.7%, with describe() of pandas, 800 tokens 29.9%, with the first rows, 800 tokens 15.2%, with the first rows, 8,000 tokens 14.6%. Numbers as 19 places of Europe write them (1,174 columns of 248 tables): read as the same numbers 99.1%, misread without a word 0.0%. Right rhythm named (225 hourly series that repeat every day or week): brillQ Digest 95.6%, highest autocorrelation peak 92.9%. Rhythm named where there is none (261 yearly series): brillQ Digest 1.9%, highest autocorrelation peak 27.2%. Lasting changes as people mark them (F1 score on 10 series, five people each): brillQ Digest 72.0%, bocpd, the best of 13 algorithms 66.4%, no change named at all 53.2%. Unusual stretches told (61 that people marked in 34 series): brillQ Digest 63.9%, 3 standard deviations 63.9%. Mostly missed: single cells, which need the table itself, and steps no larger than the usual spread of the values (1 in 5 is told)." width="100%">
+    <img src="docs/measured-light.svg" alt="67,034 of 67,072 figures about public tables are right. Figures that are right (checked with pandas, SciPy and statsmodels, for 486 public tables): brillQ Digest 99.9%. Right answers of AI models (133 questions about 27 tables, put to five open models): with the digest, 800 tokens 37.7%, with describe() of pandas, 800 tokens 29.9%, with the first rows, 800 tokens 15.2%, with the first rows, 8,000 tokens 14.6%. Numbers as 19 places of Europe write them (1,174 columns of 248 tables): read as the same numbers 99.1%, misread without a word 0.0%. Right rhythm named (225 hourly series that repeat every day or week): brillQ Digest 95.6%, highest autocorrelation peak 92.9%. Rhythm named where there is none (261 yearly series): brillQ Digest 1.9%, highest autocorrelation peak 27.2%. Lasting changes as people mark them (F1 score on 10 series, five people each): brillQ Digest 74.8%, bocpd, the best of 13 algorithms 66.4%, no change named at all 53.2%. Unusual stretches told (61 that people marked in 34 series): brillQ Digest 65.6%, 3 standard deviations 63.9%. Mostly missed: single cells, which need the table itself, and steps no larger than the usual spread of the values (1 in 5 is told)." width="100%">
   </picture>
 </p>
 
@@ -107,9 +107,9 @@ Every figure that brillQ Digest prints about 486 public tables, from [seaborn](h
 - **The figures are right, and they fit.** 67,034 of 67,072 agree in every printed digit. The 38 others come from three files in which `-` or `?` stands in a cell: a gap for Digest, a word for pandas. Every text keeps to a budget of 200, 400 or 800 tokens, counted with the tokenizer of GPT-4o. With names of 300 characters for the table and every column, 484 of 486 still do.
 - **Models answer better with it.** Five open models got 133 public questions about 27 tables. With a digest of at most 800 tokens 37.7% of their answers are right, with `describe()` of pandas in as many tokens 29.9%, with the first rows 15.2%, and with ten times as many tokens of rows 14.6%. Most of the other questions need a calculation with all rows, which no short text replaces.
 - **Numbers keep their meaning.** From `1.234,50 €` to `1’234.5`, 99.1% of the columns are read as the same numbers. For the others Digest says that the scale is open. None is misread without a word.
-- **A rhythm is found, and rarely made up.** The day or the week is named in 95.6% of the hourly series. Yearly series have no rhythm, and 1.9% get one by mistake. The highest peak of the autocorrelation gives one to 27.2%.
-- **Lasting changes are told, with their moment.** Against the marks of five people on ten series kept aside, Digest scores 0.72 for F1 and 0.67 for covering. None of the 13 algorithms that the authors of the data compared gets above 0.66 in either. Ten series are few, so chance can have a part in this lead.
-- **What it misses.** Single cells: questions about one cell of a small table are answered right in 38.9% with a digest, and in 59.5% with the whole table. Of the unusual stretches that people marked it tells 63.9%, as many as a rule of three standard deviations. A step no larger than the usual spread of the values is told in one case of five, and a short series that wanders gets changes that are none. So look at the curve too. More in [validation/README.md](validation/README.md).
+- **A rhythm is found, and rarely made up.** The day or the week is named in 95.6% of the hourly series, and in as many of them when four stretches of rows are missing. Yearly series have no rhythm, and 1.9% get one by mistake. The highest peak of the autocorrelation gives one to 27.2%.
+- **Lasting changes are told, with their moment.** Against the marks of five people on ten series kept aside, Digest scores 0.75 for F1 and 0.68 for covering. The best of the 13 algorithms that the authors of the data compared reach 0.66 in each. Ten series are few, so chance can have a part in this lead. In made-up readings of houses, a car that is charged at night from one day on is told at its day in 92%, and its hours are named in 98%.
+- **What it misses.** Single cells: questions about one cell of a small table are answered right in 38.9% with a digest, and in 59.5% with the whole table. Of the unusual stretches that people marked it tells 65.6%, about as many as a simple rule. A step no larger than the usual spread of the values is told in one case of five, a shop that sells a quarter more from one day on in two of five, and a short series that wanders gets changes that are none. So look at the curve too. More in [validation/README.md](validation/README.md).
 
 brillQ ran the measurement; the data, the labels and the reference tools are the work of others. [GitHub repeats it](https://github.com/brillQ-today/brillq-digest/actions/workflows/validation.yml) after every change of the code, and so can you: `python validation/run.py --check`. If you try the library on data of your own, [tell us what came out](https://github.com/brillQ-today/brillq-digest/issues/new?template=2-measurement.yml), good or bad.
 
@@ -126,7 +126,7 @@ Use it whenever an agent has to reason about a CSV file, a data frame or a time 
 What a digest contains:
 
 - 📋 **tables:** type and unit of every column, missing values, distribution (quantiles, mean, standard deviation, outliers, skew, zeros), categories and their shares, date ranges and their regularity, correlations with the strong ones first, which category explains a numeric column, duplicate rows, and typical and extreme example rows;
-- 📈 **time series:** level, robust trend, seasonality, lasting changes of level and of pace, anomalies, gaps, recent change and the shape of the curve as a dozen key points;
+- 📈 **time series:** level, robust trend, seasonality, lasting changes of level and of pace with the hours they come from, anomalies, gaps, stretches in which a meter stood still, recent change and the shape of the curve as a dozen key points;
 - 🔎 **how the data was read:** the decimal mark, values converted from another unit, numbers and dates that can mean two things, and what stands next to the rows.
 
 Every number in the digest is calculated from the data. The text fits a token budget you set, dropping the least important parts first. The budget covers the whole text, with its first line and every name in it. Names of tables and columns that are too long keep their beginning and their end. If not even the shortest digest fits, you hear about it: a `BudgetWarning` in Python, exit code 1 on the command line.
@@ -152,20 +152,34 @@ Example (first row): order_id=A100000, date=2025-01-01, region=North, units=21, 
 Example (highest discount_pct): order_id=A104999, date=2025-03-25, region=North, units=17, unit_price=29.9, discount_pct=10, revenue=457.47
 ```
 
-Three months of hourly traffic (2,160 points, about 28,000 tokens as raw rows) in fewer than 400 tokens:
+Three months of hourly traffic (2,160 points, about 28,000 tokens as raw rows) in fewer than 300 tokens:
 
 ```text
 Series requests_per_hour: 2,160 points, 2025-01-01 to 2025-03-31 23:00, every hour.
 Level: mean 496.2, median 497.5, std 82.58; min 320 at 2025-01-03; max 1290 at 2025-01-26 11:00; first 341, last 530.
-Trend: rising (robust slope 2.089 per day, last tenth vs first tenth +36.4%).
+Trend: rising (robust slope 1.933 per day, last 216 points vs first 216 +36.4%).
 Seasonality: repeats every 24 points (one day), autocorrelation 0.94.
 Level shifts: at 2025-02-24 04:00 482.1 -> 541.4.
-Anomalies: 2025-01-26 11:00 1290 (z +62.0).
+Anomalies: 2025-01-26 11:00 1290 (z +62.1).
 Recent: last 216 points mean 578.3 vs 566.8 before (+2.0%).
-Shape of the rolling median (12 key points): 2025-01-01 443, 2025-01-01 17:00 401, 2025-01-08 19:00 451, 2025-01-10 18:00 415, 2025-02-07 20:00 489, 2025-02-10 08:00 454, 2025-02-21 16:00 467, 2025-02-24 20:00 560, 2025-03-09 17:00 540, 2025-03-23 20:00 589, 2025-03-26 16:00 560, 2025-03-31 23:00 608.
+Shape of the mean over 4 days (5 key points): 2025-01-01 420.3, 2025-02-22 482.3, 2025-02-26 538.4, 2025-02-27 542.9, 2025-03-31 23:00 582.7.
 ```
 
-Both examples use the made-up data of the built-in demo (`brillq_digest.demo.orders_csv()` and `traffic_series()`), so they can be reproduced exactly.
+Three months of hourly readings of a house (2,149 points, about 32,000 tokens as raw rows) in fewer than 400 tokens. The meter stood still for two days, eleven hours were never sent, and from 25 February on a car is charged in the first hours of every night:
+
+```text
+Series house_kwh: 2,149 points, 2026-01-01 to 2026-03-31 23:00, every hour, 1 gap (11 points missing).
+Level: mean 0.6881, median 0.56, std 0.4491; min 0 at 2026-02-02; max 2.35 at 2026-03-04; first 0.47, last 0.54.
+Trend: rising (robust slope 0.004226 per day, last 216 points vs first 216 +50.7%).
+Seasonality: repeats every 24 points (one day), autocorrelation 0.92.
+Unchanging: 0 from 2026-02-02 to 2026-02-03 23:00 (48 points).
+Level shifts (mean of whole days): at 2026-02-25 0.5829 -> 0.8775 (most of it at 00:00 to 03:00).
+Anomalies: 2026-02-02 19:00 0 (z -13.4).
+Recent: last 216 points mean 0.888 vs 0.8856 before (+0.3%).
+Shape of the mean over 4 days (8 key points): 2026-01-01 0.5848, 2026-01-31 0.5911, 2026-02-02 0.2912, 2026-02-04 0.2894, 2026-02-06 0.5851, 2026-02-23 0.581, 2026-02-27 0.8739, 2026-03-31 23:00 0.8874.
+```
+
+The car is one change of the days, told with its hours, and not an anomaly on each of 35 nights. All three examples use the made-up data of the built-in demo (`brillq_digest.demo.orders_csv()`, `traffic_series()` and `meter_series()`), so they can be reproduced exactly.
 
 A lasting change can be a step or a turn of the trend. In the [monthly count of British drivers killed or seriously injured](https://github.com/alan-turing-institute/TCPD/tree/master/datasets/seatbelts) from 1969 to 1984, seat belts became compulsory at the end of January 1983:
 
@@ -243,11 +257,14 @@ JSON may be a list of objects or of lists, JSON Lines, an object of columns, or 
 - **Numbers** are read by the column as a whole, because one value settles the others: after `1.234,5` the comma stands before the decimals in every cell. Thousands may be set apart with points, commas, spaces or apostrophes. Currencies, percent signs and units may stand before or after the number, and the column keeps them; a line of units below the header is read as such. Values in kWh and MWh, or in K and M, are brought to one unit, and the digest says how many. When no value of a column settles it, the other columns of the table do. When they do not either, a file with semicolons is taken to come from a country that writes a comma before the decimals, any other number is read as a program would read it, and the digest says what else it could be.
 - **Dates** are read in ISO and the common orders of day and month, a column in one order. When every date fits both, the other columns decide, then you; otherwise the day comes first and the digest says that it is open. Dates with different time zones are given in UTC.
 - **Outliers** in tables lie more than three interquartile ranges beyond the quartiles. The digest gives their number, the limit and the three farthest.
-- **Trend** is the Theil-Sen slope, the median of the slopes between all pairs of points, which outliers do not pull.
-- **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data). The curve has to dip and rise again, so neighbours that are alike are not taken for a rhythm, and neither are levels that go up and down.
-- **Lasting changes** are the joints between straight lines. The series without its season and its extreme values is laid out in as many straight pieces as it supports, by least squares. A joint counts when one line through both pieces would leave clearly more behind than two, allowing for the length of the pieces and for how much neighbouring points resemble each other, and when the move is large enough to be seen in the whole. Where one joint does as well as two close ones, as at a sudden jump, one is told. A step between two parallel pieces is a level shift, a bend a change of trend. `sensitivity` says how plain a change has to be: `low` tells few and sure ones, `high` also those that many people would pass over. A budget that has no room for all keeps the plainest ones and gives the number of the others.
-- **Anomalies** are points at least five robust standard deviations away from the median of the points around them, a tenth of the series, without the trend and the seasonal pattern. What nine of ten points stay within counts as usual. Neighbouring points are one event, told by the farthest of them.
-- **Shape** keeps the points of the rolling median that best preserve the curve (Ramer-Douglas-Peucker).
+- **Figures** are written with four significant digits, or with as many as it takes to show a tenth of the spread of the values: the frequency of a grid reads 50.021 Hz and an air pressure 1013.24 hPa, not the same number all day.
+- **Trend** is the Theil-Sen slope, the median of the slopes between all pairs of points, which outliers do not pull. In a series with a rhythm it is the slope of whole cycles, and the two ends that are compared are whole cycles as well: the hour at which a series happens to stop says nothing about its trend.
+- **Seasonality** is the strongest autocorrelation peak after removing the linear trend, tried at the natural periods of the time step (day and week for hourly data, week, month and year for daily data). The curve has to dip and rise again, so neighbours that are alike are not taken for a rhythm, and neither are levels that go up and down. Every point keeps its place in time, so rows that are missing shift nothing and a few gaps hide no rhythm.
+- **Lasting changes** are the joints between straight lines. The series without its season and its extreme values is laid out in as many straight pieces as it supports, by least squares. A joint counts when one line through both pieces would leave clearly more behind than two, allowing for the length of the pieces and for how much neighbouring points resemble each other, and when the move is large enough to be seen in the whole. Where one joint does as well as two close ones, as at a sudden jump, one is told. A step between two parallel pieces is a level shift, a bend a change of trend. `sensitivity` says how plain a change has to be: `low` tells few and sure ones, `high` also those that many people would pass over. A budget that has no room for all keeps the plainest ones and gives the number of the others. A jump has to show in the levels that are told on both sides of it: it is at least a hundredth of the spread of all values and a tenth of the spread around these levels. A joint at which the levels are alike is a bend when one bent line does nearly as well, it stays as a turn of the trend when the other joints do not hold without it, and it is nothing otherwise.
+- **Whole days** are compared, and the digest says so, where points say little. Where a third of the values rest at one value, as in a shop at night or on a solar roof, a day counts by what its hours usually bring. Where something runs at the same hours from one day on, as a car that is charged every night, it is one change of the days, told with the hours most of it comes from. Both take twelve whole days or more.
+- **Unchanging** stretches are places where one value stands still far longer than it usually does, as when a meter fails: at least six points, and three times as long as the longest of the usual ones. They are told with their first and last moment, and they make neither a trend nor a change of level.
+- **Anomalies** are points at least five robust standard deviations away from the median of the points around them, a tenth of the series, without the trend and the seasonal pattern. What nine of ten points stay within counts as usual. Neighbouring points are one event, told by the farthest of them. The slope that the series has in most places is taken out first, so the steps of a price that climbs are none. A level of its own at an end is none either, and neither is what runs at its usual hours.
+- **Shape** keeps the points that best preserve the curve (Ramer-Douglas-Peucker): of the rolling median, and in a series with a rhythm of the mean over whole cycles.
 - **Group effects** report when a category explains at least 10% of the variance of a numeric column, also after allowing for the number of categories.
 
 ## 🔢 Counting tokens
@@ -274,6 +291,7 @@ The estimate cuts a text where the tokenizer of GPT-4o cuts it, so numbers, spac
 - Columns with mixed types are described by their dominant type.
 - In a series that grows many times over, ordinary swings near its end can look unusual. Digest the logarithm of such values.
 - A series that wanders, such as a price, has stretches that look like lasting changes, and short ones more so. A step as small as the usual spread of the values is mostly not told. `--sensitivity` moves the limit in either direction.
+- Whole days are compared from twelve of them on. The last points of a series at a level of their own are a level shift when they are at least a twenty-fifth of the series; fewer read as a turn of the trend with an anomaly.
 - A column of numbers such as `1.234` can be thousands or decimals. Digest says so; only you can settle it.
 - Seasonality without a time column is searched up to a period of 400 points, in series longer than 3,000 points on the latest 3,000.
 

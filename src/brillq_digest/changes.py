@@ -5,17 +5,19 @@ and again, until every cut that is left holds: two lines next to it fit much bet
 and the values move by a good part of their standard deviation. How much better depends on the noise. Where a value
 hangs on the one before it, as in a share price, two lines fit better than one by chance, so more is asked there.
 A jump can lie between two cuts that are so close that no third fits in. Where one cut does as well as they do and
-all the others hold beside it, it takes their place.
+all the others hold beside it, it takes their place. And a jump has to be seen in the levels on both sides of it: where
+they are alike, the cut is a corner or nothing. Only a turn of the trend that the other cuts lean on stays as one.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
+from functools import cache
 from itertools import accumulate, pairwise
 from typing import NamedTuple
 
-from .stats import quantile, rolling_median
+from .stats import quantile, rolling_median, usual_distance, usual_level
 
 CUTS = 8  # at most
 PLACES = 100  # tried first; then every place next to the best of them
@@ -39,6 +41,7 @@ class Change(NamedTuple):
     at: int  # the first point after it
     kind: str  # "level" when the values jump, "trend" when they go on at another pace
     strength: float  # how many times over it shows what is asked; 1 is just enough
+    least: float  # how far apart the levels have to be to show it
 
 
 class _Lines:
@@ -176,13 +179,48 @@ def _joined(lines: _Lines, cuts: list[int], least: int, rule: Rule) -> list[int]
     return None
 
 
+def _told(lines: _Lines, cuts: Sequence[int], least: int, alike: set[int], turns: set[int], jumps: bool) -> list[tuple[str, int]]:
+    """What each cut is, and its place: a jump, or a corner when one line that bends there leaves less than two parallel
+    ones, or when the levels are ``alike`` on both sides. A corner shows its place better than two lines that need not
+    meet, so it is looked for anew. One of the ``turns`` is a turn of the trend at its own place."""
+    told: list[tuple[str, int]] = []
+    for cut, b in zip(cuts, [*cuts[1:], lines.n]):
+        a = told[-1][1] if told else 0
+        corner = _best(lines.bend, a, b, least)
+        if cut in alike:
+            told.append(("trend", corner))
+        elif cut in turns:
+            told.append(("trend", cut))
+        elif jumps or lines.bend(a, cut, b) >= lines.jump(a, cut, b):
+            told.append(("level", cut))
+        else:
+            close = lines.bend(a, corner, b) <= 1.25 * lines.split(a, cut, b) + lines.rounding
+            told.append(("trend", corner if close else cut))
+    return told
+
+
+def _bends(lines: _Lines, a: int, cut: int, b: int, least: int) -> bool:
+    """Whether one line with a corner gains nearly as much as two lines do."""
+    one, two, bent = lines.left(a, b), lines.split(a, cut, b), lines.bend(a, _best(lines.bend, a, b, least), b)
+    gain, asked = (math.log((one + lines.rounding) / (rest + lines.rounding)) for rest in (bent, two))
+    return gain >= 0.8 * asked
+
+
+def _turns(lines: _Lines, a: int, cut: int, b: int, apart: float) -> bool:
+    """Whether the lines on both sides of a cut run ``apart`` over the shorter of them."""
+    (xx, xy, _), (xx2, xy2, _) = lines.spread(a, cut), lines.spread(cut, b)
+    shorter = min(lines.px[cut - 1] - lines.px[a], lines.px[b - 1] - lines.px[cut])
+    return min(xx, xx2) > 1e-12 and abs(xy2 / xx2 - xy / xx) * shorter >= apart
+
+
 def _calm(values: Sequence[float]) -> list[float]:
-    """The values, those far from the ones around them put back among them: a spike is no lasting change."""
+    """The values, those far from the ones around them put back among them: a spike is no lasting change. Where most
+    values are the same as the ones around them, as in a list of prices, what is far follows from the others."""
     window = 2 * max(2, min(len(values) // 20, 50)) + 1
     middles = rolling_median(values, window)
     apart = [abs(v - m) for v, m in zip(values, middles)]
-    usual, around = quantile(sorted(apart), 0.5), rolling_median(apart, window)
-    return [m if d > 5 * 1.4826 * max(usual, near) > 0 else v for v, m, d, near in zip(values, middles, apart, around)]
+    usual, around, others = quantile(sorted(apart), 0.5), rolling_median(apart, window), usual_distance(apart)
+    return [m if d > 5 * (1.4826 * max(usual, near) or others) else v for v, m, d, near in zip(values, middles, apart, around)]
 
 
 def from_pieces(xs: Sequence[float], ys: Sequence[float], changes: Sequence[Change]) -> list[float]:
@@ -191,8 +229,16 @@ def from_pieces(xs: Sequence[float], ys: Sequence[float], changes: Sequence[Chan
     return [d * lines.height for a, b in pairwise([0, *(change.at for change in changes), lines.n]) for d in lines.apart(a, b)]
 
 
-def lasting_changes(xs: Sequence[float], ys: Sequence[float], sensitivity: str = "normal") -> list[Change]:
-    """The lasting changes of level and of trend, in their order. ``xs`` are the places of the values in time."""
+def least_jump(ys: Sequence[float], sensitivity: str = "normal") -> float:
+    """How far apart the levels on both sides of a jump have to be to show it."""
+    calm = _calm(ys)
+    middle = math.fsum(calm) / len(calm)
+    return 1.5 * SENSITIVITY[sensitivity].move * math.sqrt(math.fsum((y - middle) ** 2 for y in calm) / len(calm))
+
+
+def lasting_changes(xs: Sequence[float], ys: Sequence[float], sensitivity: str = "normal", near: int = 0, jumps: bool = False) -> list[Change]:
+    """The lasting changes of level and of trend, in their order. ``xs`` are the places of the values in time. Levels are
+    those of ``near`` points, or of a twentieth of them. With ``jumps``, every change is one of level."""
     if sensitivity not in SENSITIVITY:
         raise ValueError(f"the sensitivity is one of {', '.join(SENSITIVITY)}, not {sensitivity!r}")
     rule, n = SENSITIVITY[sensitivity], len(ys)
@@ -206,29 +252,44 @@ def lasting_changes(xs: Sequence[float], ys: Sequence[float], sensitivity: str =
         lines = _Lines(xs, _calm(ys))
     if lines.left(0, lines.n) <= 2 * lines.rounding:
         return []
-    least = max(4, lines.n // 25)
-    cuts = _first_cuts(lines, min(CUTS, lines.n // least - 1), least)
-    strengths: list[float] = []
+    least, around = max(4, lines.n // 25), near or max(10, n // 20)
+    moved = 1.5 * rule.move * math.sqrt(lines.variance) * lines.height  # what a jump has to show in the levels
+
+    @cache
+    def place(a: int, cut: int, b: int) -> int:
+        """The first point after a jump, looked for among all points when they were taken together."""
+        if step == 1:
+            return cut
+        first, last = max(a, cut - 20) * step, min(b, cut + 20) * step
+        return first + _best(_Lines(xs[first:last], _calm(ys[first:last])).split, 0, last - first, 2)
+
+    cuts, alike, turns = _first_cuts(lines, min(CUTS, lines.n // least - 1), least), set[int](), set[int]()
+    found: list[Change] = []
     while cuts:
-        strengths = _strengths(lines, cuts, rule)
+        strengths, found = _strengths(lines, cuts, rule), []
         if min(strengths) < 1:
             del cuts[strengths.index(min(strengths))]
             _settle(lines, cuts, least)
-        elif (fewer := _joined(lines, cuts, least, rule)) is not None:
+            continue
+        if (fewer := _joined(lines, cuts, least, rule)) is not None:
             cuts = fewer
-        else:
+            continue
+        told = _told(lines, cuts, least, alike, turns, jumps)
+        for (_, a), (kind, cut), b, strength in zip([("", 0), *told], told, [*cuts[1:], lines.n], strengths):
+            found.append(Change(place(a, cut, b) if kind == "level" else cut * step, kind, strength, moved))
+        ends = [0, *(change.at for change in found), n]
+        levels = [(usual_level(ys[max(a, at - around) : at]), usual_level(ys[at : min(b, at + around)])) for a, at, b in zip(ends, ends[1:], ends[2:])]
+        k = next((k for k, (old, new) in enumerate(levels) if found[k].kind == "level" and abs(new - old) < moved), None)
+        if k is None:
             break
-    found: list[Change] = []
-    a = 0
-    for cut, b, strength in zip(cuts, [*cuts[1:], lines.n], strengths):
-        at, kind = cut * step, "level"
-        if lines.bend(a, cut, b) < lines.jump(a, cut, b):  # a corner shows its place better than two lines that need not meet
-            kind, corner = "trend", _best(lines.bend, a, b, least)
-            if lines.bend(a, corner, b) <= 1.25 * lines.split(a, cut, b) + lines.rounding:
-                cut, at = corner, corner * step
-        elif step > 1:
-            first, last = max(a, cut - 20) * step, min(b, cut + 20) * step
-            at = first + _best(_Lines(xs[first:last], _calm(ys[first:last])).split, 0, last - first, 2)
-        found.append(Change(at, kind, strength))
-        a = cut
+        a, b = [0, *cuts][k], [*cuts, lines.n][k + 1]
+        if not jumps and _bends(lines, a, cuts[k], b, least):
+            alike.add(cuts[k])
+            continue
+        fewer = _settle(lines, [*cuts[:k], *cuts[k + 1 :]], least)
+        # a turn of the trend that the other cuts lean on stays: without it they would go as well
+        if not jumps and fewer and _turns(lines, a, cuts[k], b, moved / lines.height) and min(_strengths(lines, fewer, rule)) < 1:
+            turns.add(cuts[k])
+        else:
+            cuts = fewer
     return found

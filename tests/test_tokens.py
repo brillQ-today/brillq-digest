@@ -30,7 +30,7 @@ TEXTS = {  # and how many tokens they are for GPT-4o (o200k_base)
     "a table as CSV": (orders_csv(), 125272),
     "its digest": (digest_table(orders_csv(), budget=600, name="orders.csv"), 464),
     "a series as rows": ("\n".join(f"{t},{v}" for t, v in zip(TIMES, VALUES)), 28080),
-    "a digest of a series": (digest_series(VALUES, TIMES, name="requests_per_hour"), 382),
+    "a digest of a series": (digest_series(VALUES, TIMES, name="requests_per_hour"), 288),
     "rows as JSON": ('[{"city":"Oslo","price":12.5,"tags":["new","red"]},{"city":"Bergen","price":1400,"tags":[]}]' * 20, 660),
     "signs outside ASCII": ("\u2192 \u2022 \u2013 \u2014 \u2026 \u2265 \u2264 \u20ac \u00a3 \u00a5", 10),
     "English": ("The quick brown fox jumps over the lazy dog, and nobody in the village was surprised.", 18),
@@ -247,14 +247,13 @@ def busy():
 
 def test_a_smaller_budget_shortens_lists_before_it_drops_a_finding():
     seen = []
-    for budget in (1000, 440, 400, 360, 300, 250, 220):
+    for budget in (1000, 400, 360, 300, 250, 220):
         text = digest_series(*busy(), name="load", budget=budget)
         assert most_tokens(text) <= budget
         assert "Seasonality: " in text and "Level shifts: " in text and "Anomalies: " in text
         points = [int(line.split("(")[1].split(" ")[0]) for line in text.split("\n") if line.startswith("Shape")]
         seen.append((sum(points), text.count("(z "), "Recent: " in text, "median" in text))
-    assert seen == [(12, 6, True, True), (7, 6, True, True), (4, 6, True, True), (0, 6, True, True),
-                    (0, 3, True, True), (0, 3, False, True), (0, 1, False, False)]
+    assert seen == [(5, 6, True, True), (3, 6, True, True), (0, 6, True, True), (0, 3, True, True), (0, 3, False, True), (0, 1, False, False)]
     with pytest.warns(BudgetWarning, match="more than the budget of 1$"):
         assert digest_series(*busy(), budget=1) == "Series: 2,160 points."
 

@@ -71,6 +71,21 @@ def usual_distance(distances: Sequence[float]) -> float:
             or far[int(0.95 * last)] / 1.96 or 1.2533 * mean(far))
 
 
+def pulled_in(values: Sequence[float]) -> list[float]:
+    """The values, those far from the median pulled in. Where most are the same, those that differ count when they are
+    more than one in ten."""
+    median = quantile(sorted(values), 0.5)
+    far = sorted(abs(v - median) for v in values)
+    same = quantile(far, 0.5) <= 1e-9 * max(abs(median), far[-1])
+    reach = 4 * (far[int(0.9 * (len(far) - 1))] / 1.645 if same else 1.4826 * quantile(far, 0.5))
+    return [min(max(v, median - reach), median + reach) for v in values]
+
+
+def usual_level(values: Sequence[float]) -> float:
+    """The mean, with values far from the median pulled in."""
+    return mean(pulled_in(values))
+
+
 def standardized(values: Sequence[float]) -> list[float] | None:
     """Deviations from the mean scaled to a sum of squares of 1; None when all values are equal."""
     apart, _ = _deviations(values)
@@ -201,7 +216,9 @@ def _middle_slope(points: Sequence[tuple[float, float]]) -> float:
     return (ranked((pairs - 1) // 2) + ranked(pairs // 2)) / 2 + 0.0
 
 
-def autocorrelation(values: Sequence[float], lag: int) -> float:
+def autocorrelation(values: Sequence[float], lag: int, positions: Sequence[int] | None = None) -> float:
+    """How alike the values are that stand ``lag`` steps apart. ``positions`` tells at which step each one stands, when
+    some are missing between them: then it is as if the pairs that are left spoke for the lost ones, up to as many."""
     n = len(values)
     if lag <= 0 or lag >= n - 2:
         return math.nan
@@ -209,18 +226,24 @@ def autocorrelation(values: Sequence[float], lag: int) -> float:
     denom = math.fsum((v - m) ** 2 for v in values)
     if denom == 0:
         return math.nan
-    return math.fsum((values[i] - m) * (values[i + lag] - m) for i in range(n - lag)) / denom
+    if positions is None or positions[-1] - positions[0] == n - 1:
+        return math.fsum((values[i] - m) * (values[i + lag] - m) for i in range(n - lag)) / denom
+    at = dict(zip(positions, values))
+    pairs = [(v - m) * (at[p + lag] - m) for p, v in at.items() if p + lag in at]
+    return math.fsum(pairs) / denom * min(2.0, (n - lag) / max(len(pairs), 1))
 
 
-def best_period(values: Sequence[float], candidates: Sequence[int] | None = None,
-                minimum: float = 0.3) -> tuple[int, float] | None:
+def best_period(values: Sequence[float], candidates: Sequence[int] | None = None, minimum: float = 0.3,
+                positions: Sequence[int] | None = None, known: bool = False) -> tuple[int, float] | None:
     """The lag with the highest autocorrelation, when that is a local peak which rises again after a dip:
-    neighbours alike at short lags are not a rhythm. Extreme values are pulled in, so that spikes do not hide one."""
+    neighbours alike at short lags are not a rhythm. Extreme values are pulled in, so that spikes do not hide one.
+    ``positions`` is that of :func:`autocorrelation`. With candidates that are ``known`` from the calendar, as a day and
+    a week, a long lag is not held back by having fewer pairs."""
     n = len(values)
     if n < 8:
         return None
     largest = max(map(abs, values)) or 1.0
-    detrended = _detrend([v / largest for v in values])
+    detrended = _detrend([v / largest for v in values], positions)
     if max(map(abs, detrended)) < 1e-9:
         return None  # a straight line: what is left is rounding
     middle = quantile(sorted(detrended), 0.5)
@@ -229,16 +252,19 @@ def best_period(values: Sequence[float], candidates: Sequence[int] | None = None
     lags = [lag for lag in (candidates or range(2, n // 3 + 1)) if 2 <= lag < n // 2]
     if not lags:
         return None
-    known: dict[int, float] = {}
+    scores: dict[int, float] = {}
 
     def score(lag: int) -> float:
-        if lag not in known:
-            known[lag] = autocorrelation(detrended, lag)
-        return known[lag]
+        if lag not in scores:
+            scores[lag] = autocorrelation(detrended, lag, positions)
+        return scores[lag]
+
+    def alike(lag: int) -> float:
+        return score(lag) * n / (n - lag) if known else score(lag)
 
     best: tuple[int, float] | None = None
     for lag in lags:
-        if score(lag) < (best[1] + 0.02 if best else minimum) or math.isnan(score(lag)):
+        if not score(lag) >= minimum or (best and alike(lag) < alike(best[0]) + 0.02):
             continue
         peak = not (score(lag - 1) > score(lag) or score(lag + 1) > score(lag))
         dip = min(score(max(1, lag * k // 12)) for k in (3, 4, 6, 8, 9))
@@ -247,10 +273,10 @@ def best_period(values: Sequence[float], candidates: Sequence[int] | None = None
     return best
 
 
-def _detrend(values: Sequence[float]) -> list[float]:
-    xs = list(range(len(values)))
+def _detrend(values: Sequence[float], positions: Sequence[int] | None) -> list[float]:
+    xs = positions or range(len(values))
     slope, intercept = ols_slope(xs, values)
-    return [v - (slope * i + intercept) for i, v in enumerate(values)]
+    return [v - (slope * x + intercept) for x, v in zip(xs, values)]
 
 
 def rolling_median(values: Sequence[float], window: int) -> list[float]:
@@ -267,8 +293,19 @@ def rolling_median(values: Sequence[float], window: int) -> list[float]:
     return out
 
 
-def rdp(points: list[tuple[float, float]], keep: int) -> list[int]:
-    """Indices of about ``keep`` points that best preserve the shape (Ramer-Douglas-Peucker)."""
+def running_sums(values: Sequence[float]) -> tuple[list[float], list[float]]:
+    """The sums up to each value, and what rounding took from each of them, which is added when two are subtracted."""
+    sums, lost = [0.0], [0.0]
+    for v in values:
+        total = sums[-1] + v
+        lost.append(lost[-1] + ((sums[-1] - total) + v if abs(sums[-1]) >= abs(v) else (v - total) + sums[-1]))
+        sums.append(total)
+    return sums, lost
+
+
+def rdp(points: list[tuple[float, float]], keep: int, slight: float = 0.0) -> list[int]:
+    """Indices of at most ``keep`` points that best preserve the shape (Ramer-Douglas-Peucker). Those that are only
+    ``slight`` away from the line between the others are left out."""
     n = len(points)
     if n <= keep:
         return list(range(n))
@@ -291,13 +328,10 @@ def rdp(points: list[tuple[float, float]], keep: int) -> list[int]:
     def split(a: int, b: int) -> None:
         if b - a < 2:
             return
-        best_i, best_d = None, -1.0
-        for i in range(a + 1, b):
-            d = distance(i, a, b)
-            if d > best_d:
-                best_i, best_d = i, d
-        if best_i is not None:
-            candidates.append((best_d, best_i, a, b))
+        best_d, best_i = max((distance(i, a, b), -i) for i in range(a + 1, b))
+        (x0, y0), (x1, y1), (x2, y2) = points[-best_i], points[a], points[b]
+        if abs(y0 - y1 - (y2 - y1) * (x0 - x1) / ((x2 - x1) or 1.0)) > slight:
+            candidates.append((best_d, -best_i, a, b))
 
     split(*queue[0])
     while len(chosen) < keep and candidates:
@@ -314,8 +348,24 @@ def counted(number: object, word: str) -> str:
     return f"{number} {word}{'s' * (str(number) != '1')}"
 
 
+def spread_of(ordered: Sequence[float]) -> float:
+    """The standard deviation of sorted values, or the one that their quartiles stand for when it is smaller: a few
+    values far from the others do not widen it."""
+    low, high = quantile(ordered, 0.25), quantile(ordered, 0.75)
+    return min(std(ordered), (high - low) / 1.349) if high > low else std(ordered)
+
+
+def digits_for(ordered: Sequence[float]) -> int:
+    """How many significant digits the sorted values are written with: four, or where they lie close together as many as
+    it takes to show a tenth of their spread. Air pressure is 1013.24 then, and not 1013 on most days."""
+    middle, spread = quantile(ordered, 0.5), spread_of(ordered)
+    if not 1e-9 * abs(middle) < spread < math.inf or not middle:
+        return 4
+    return max(4, 2 + math.floor(math.log10(abs(middle))) - math.floor(math.log10(spread) + 1e-9))
+
+
 def fmt(value: float | int | None, digits: int = 4) -> str:
-    """Compact number: 4 significant digits, thousands as k, M, B."""
+    """Compact number: 4 significant digits if not told otherwise, thousands as k, M, B."""
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "n/a"
     if isinstance(value, float) and math.isinf(value):

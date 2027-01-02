@@ -10,7 +10,7 @@ from ._stage import Stage, cell, grid, listing, page, section, text_width, wrap
 from .load import datetimes, numbers, timestamp
 from .notation import is_missing
 from .series import _label, pace_of
-from .stats import fmt, quantile
+from .stats import fmt, mean, quantile
 from .tokens import ESTIMATE, TokenCounter
 
 
@@ -23,8 +23,7 @@ def _ordered(values: Sequence[Any], times: Sequence[Any] | None) -> list[tuple[s
     """The points of the series in time order, with the labels the digest uses."""
     parsed, _ = numbers(list(values))
     if times is None:
-        kept = [v for v in parsed if v is not None]
-        return [(_label(None, i), v) for i, v in enumerate(kept)]
+        return [(_label(None, i), v) for i, v in enumerate(parsed) if v is not None]
     pairs = [(m, v) for m, v in zip(datetimes(list(times))[0], parsed) if m is not None and v is not None]
     pairs.sort(key=lambda p: timestamp(p[0]))
     return [(_label(m, i), v) for i, (m, v) in enumerate(pairs)]
@@ -94,10 +93,11 @@ def draw_series(profile: Mapping[str, Any], values: Sequence[Any], times: Sequen
 
     changes = profile.get("changes", [])
     if changes:
+        level_of = (lambda some: quantile(sorted(some), 0.5)) if not profile.get("levels_of") else mean
         bends = {c["index"] for c in changes if c["kind"] == "trend"}
         for first, last in pairwise([0, *(c["index"] for c in changes), len(ys)]):
             third = max(1, (last - first) // 3) if bends & {first, last} else last - first
-            (a, left_level), (b, right_level) = ((middle, quantile(sorted(ys[i:j]), 0.5)) for i, j, middle in (
+            (a, left_level), (b, right_level) = ((middle, level_of(ys[i:j])) for i, j, middle in (
                 (first, first + third, first + third / 2), (last - third, last, last - third / 2)))
             slope = (right_level - left_level) / (b - a) if b > a else 0.0  # through the middles of its first and last third
             ends = [at(i, min(max(left_level + slope * (i - a), low), high)) for i in (first, last - 1)]
@@ -105,7 +105,7 @@ def draw_series(profile: Mapping[str, Any], values: Sequence[Any], times: Sequen
         pace, days = pace_of(profile)
         for found in sorted(changes, key=lambda c: -c["strength"])[:3]:
             x, y = at(found["index"], max(ys[max(0, found["index"] - 1)], ys[found["index"]]))
-            words = f"from {fmt(found['before'])} to {fmt(found['after'])}"
+            words = f"from {fmt(found['before'], profile['digits'])} to {fmt(found['after'], profile['digits'])}"
             if found["kind"] == "trend":
                 words = f"from {fmt(found['before'] * days)} to {fmt(found['after'] * days)} per {pace}"
             else:
@@ -122,7 +122,7 @@ def draw_series(profile: Mapping[str, Any], values: Sequence[Any], times: Sequen
             continue
         x, y = at(where[found["at"]], found["value"])
         stage.loop(x - 14, y - 14, 28, 28, "red", 2.4)
-        words = f"{fmt(found['value'])} on {found['at']}" if times is not None else f"{fmt(found['value'])} at {found['at']}"
+        words = f"{fmt(found['value'], profile['digits'])} {'at' if times is None else 'on'} {found['at']}"
         half = text_width(words, 27, "hand") / 2
         place(x + (half + 34 if x < 700 else -half - 34), y + 8, words, 27, 2.6, "red")
     season = profile.get("season")
@@ -172,7 +172,7 @@ def _column(stage: Stage, info: Mapping[str, Any], x: float, y: float, wide: flo
     if kind == "categorical":
         shares = [(str(v), s) for v, s in info["top"][:4]]
     elif kind == "numeric" and info.get("values"):
-        shares = [(fmt(v), s) for v, s in info["values"][:4]]
+        shares = [(fmt(v, info["digits"]), s) for v, s in info["values"][:4]]
     elif kind == "boolean":
         shares = [("yes", info["true_share"]), ("no", 1 - info["true_share"])]
     if shares:
@@ -193,9 +193,9 @@ def _column(stage: Stage, info: Mapping[str, Any], x: float, y: float, wide: flo
         stage.line((x + 2, middle), (x + wide - 2, middle), "ink", 1.8, at)
         stage.box(p25, middle - 15, max(3.0, p75 - p25), 30, "ink", "gold", 1.6, at + 0.2)
         stage.line((p50, middle - 20), (p50, middle + 20), "ink", 3, at + 0.4)
-        stage.text(x, middle + 42, fmt(low), 12.5, "mono", "soft", at=at)
-        stage.text(p50, middle + 42, fmt(info["median"]), 12.5, "mono", "ink", "middle", at)
-        stage.text(x + wide, middle + 42, fmt(high), 12.5, "mono", "soft", "end", at)
+        stage.text(x, middle + 42, fmt(low, info["digits"]), 12.5, "mono", "soft", at=at)
+        stage.text(p50, middle + 42, fmt(info["median"], info["digits"]), 12.5, "mono", "ink", "middle", at)
+        stage.text(x + wide, middle + 42, fmt(high, info["digits"]), 12.5, "mono", "soft", "end", at)
         return
     words = {"id": f"{info.get('distinct', 0):,} different ids", "empty": "nothing in it"}.get(kind, "")
     if kind == "datetime":
@@ -219,7 +219,7 @@ def report_series(items: Sequence[tuple[Mapping[str, Any], Sequence[Any], Sequen
         sections.append(section(f"What the model reads: {each['name']}", listing(text)))
     facts: list[tuple[str, object]] = [("Points", f"{profile['points']:,}"), (f"Tokens in the digest, {counter.how}", f"{counter.count(digest):,}")]
     if profile.get("points"):
-        facts += [("Median", fmt(profile["median"])), ("Lowest", fmt(profile["min"])), ("Highest", fmt(profile["max"]))]
+        facts += [(what, fmt(profile[key], profile["digits"])) for what, key in (("Median", "median"), ("Lowest", "min"), ("Highest", "max"))]
     return page(draw_series(profile, values, times, digest, counter), facts, sections, "brillq-digest")
 
 
@@ -232,7 +232,7 @@ def report_table(profile: Mapping[str, Any], digest: str, raw: int, name: str, c
     for info in profile["columns"]:
         numeric = info["kind"] == "numeric"
         rows.append([cell(info["name"], "code"), cell(_with_unit(info["kind"], info)), cell(f"{info['missing']:,}"), cell(f"{info.get('distinct', 0):,}"),
-                     *(cell(fmt(info[k])) if numeric and not is_missing(info[k]) else "" for k in ("min", "median", "mean", "max"))])
+                     *(cell(fmt(info[k], info["digits"])) if numeric and not is_missing(info[k]) else "" for k in ("min", "median", "mean", "max"))])
     return page(draw_table(profile, digest, raw, name, counter), facts, [
         section("What the model reads", listing(digest)),
         section("Every column", grid(["Column", "Kind", "Missing", "Different values", "Lowest", "Median", "Mean", "Highest"], rows))], "brillq-digest")

@@ -62,6 +62,23 @@ def traffic_series(points: int = 2160, seed: int = 3) -> tuple[list[int], list[s
     return values, times
 
 
+def meter_series(days: int = 90, seed: int = 5) -> tuple[list[float], list[str]]:
+    """Made-up hourly readings of a house in kWh: a daily rhythm, two days on which the meter stood still, eleven hours
+    that were never sent, and an electric car that is charged in the first four hours of the night from day 55 on."""
+    rng = random.Random(seed)
+    start = datetime.datetime(2026, 1, 1)
+    values, times = [], []
+    for hour in range(24 * days):
+        day, clock = divmod(hour, 24)
+        if 700 <= hour < 711:
+            continue
+        value = 0.35 + 0.5 * math.exp(-((clock - 19) ** 2) / 8) + 0.25 * math.exp(-((clock - 7) ** 2) / 3) + rng.uniform(0, 0.2)
+        value += 1.8 if day >= 55 and clock < 4 else 0
+        values.append(0.0 if 32 * 24 <= hour < 34 * 24 else round(value, 2))
+        times.append((start + datetime.timedelta(hours=hour)).strftime("%Y-%m-%d %H:%M"))
+    return values, times
+
+
 def intro() -> int:
     return welcome(NAME, __version__, TAGLINE, COMMANDS)
 

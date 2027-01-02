@@ -5,7 +5,8 @@
 First public release.
 
 - Table profiles: column types, units, missing values, distributions with mean and standard deviation, outliers with the farthest of them, categories, dates, yes or no values, identifiers, text, duplicates, correlations, group effects and example rows.
-- Time series profiles: level, Theil-Sen trend, seasonality by autocorrelation, lasting changes of level and of trend with three levels of sensitivity, anomalies apart from trend and season, gaps, recent change and key points of the shape.
+- Time series profiles: level, Theil-Sen trend, seasonality by autocorrelation in which every point keeps its place in time, lasting changes of level and of trend with three levels of sensitivity, anomalies apart from trend and season, gaps, stretches in which a meter stood still, recent change and key points of the shape. Where most hours rest, as in a shop at night, or something runs at the same hours from one day on, whole days are compared and the hours are named.
+- Figures with four significant digits, or as many as show a tenth of the spread of the values.
 - Numbers as people write them: a decimal point or comma, thousands set apart by points, commas, spaces or apostrophes, currencies, percent signs, units, negative amounts in parentheses. The whole column decides how they are read, units are kept, and a scale or an order of day and month that the data leaves open is told; `decimal` and `day_first` settle it.
 - CSV with any delimiter, JSON and JSON Lines, rows, column dicts and data frames of pandas, Polars and Arrow.
 - Every value keeps a column of its own, also when nested fields, fields with dots in their names and repeated names would get the same one. Fields next to the rows of a JSON answer and comments above the header of a CSV file are told.

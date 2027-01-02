@@ -152,7 +152,7 @@ def shorten(name: object, room: float = NAME_TOKENS) -> str:
     """A name on one line, in at most ``room`` tokens. A long one keeps its beginning and its end, because the
     names in one table often differ only at the end."""
     text = " ".join(str(name).split())
-    if len(text) <= NAME_LENGTH and most_tokens(text) <= room:
+    if not text or (len(text) <= NAME_LENGTH and most_tokens(text) <= room):
         return text
     for kept in range(min(len(text), NAME_LENGTH) - 3, 2, -1):
         end = kept // 3

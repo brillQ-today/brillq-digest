@@ -170,7 +170,7 @@ def test_readme_examples_are_real_output():
 def test_one_thing_is_told_as_one():
     assert digest_table("a\n5\n").startswith("Table: 1 row x 1 column.\nColumns:\n- a (integer): only 1 value: 5 (100%)")
     assert "(1 duplicate row)" in digest_table("a,b\n1,x\n1,x\n2,y\n") and "- b (category, 1 value): x 100%" in digest_table({"a": [1, 2, 3], "b": ["x"] * 3})
-    assert digest_series([4.0]).startswith("Series series: 1 point.")
+    assert digest_series([4.0]).startswith("Series: 1 point.")
     hours = [datetime(2026, 1, 1) + timedelta(hours=h) for h in range(40)]
     lost, twice = [*hours[:20], *hours[21:]], [*hours[:20], hours[19], *hours[20:]]
     assert "every 1 hour" not in digest_series(range(39), lost) and ", 1 gap (1 point missing)" in digest_series(range(39), lost)

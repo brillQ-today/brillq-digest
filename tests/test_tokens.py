@@ -256,7 +256,7 @@ def test_a_smaller_budget_shortens_lists_before_it_drops_a_finding():
     assert seen == [(12, 6, True, True), (7, 6, True, True), (4, 6, True, True), (0, 6, True, True),
                     (0, 3, True, True), (0, 3, False, True), (0, 1, False, False)]
     with pytest.warns(BudgetWarning, match="more than the budget of 1$"):
-        assert digest_series(*busy(), budget=1) == "Series s...: 2,160 points."
+        assert digest_series(*busy(), budget=1) == "Series: 2,160 points."
 
 
 def test_several_series_share_one_budget(tmp_path, capsys):
@@ -357,7 +357,7 @@ def test_a_budget_that_cannot_be_kept_is_signalled(tmp_path, capsys):
     assert warned(lambda: digest_table(wide(), budget=5, name=LONG["words"]), 5) == "q...: 60 rows x 42 columns."
     assert warned(lambda: digest_table(wide(), budget=0), 0) == "T...: 60 rows x 42 columns."
     assert warned(lambda: digest_table([], budget=2), 2) == "T...: empty."
-    assert warned(lambda: digest_series([None], budget=3), 3) == "Series s...: no numeric values."
+    assert warned(lambda: digest_series([None], budget=3), 3) == "Series: no numeric values."
     assert warned(lambda: render_several([], 1), 1) == "No numeric columns to describe."
     assert "39 more columns" in warned(lambda: digest_table_series(wide(), "day", budget=9), 9)
 

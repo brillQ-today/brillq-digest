@@ -141,7 +141,7 @@ def profile_series(
     values: Sequence[Any] | Numbers,
     times: Sequence[Any] | None = None,
     *,
-    name: str = "series",
+    name: str = "",
     key_points: int = 12,
     sensitivity: str = "normal",
     decimal: str | None = None,
@@ -159,7 +159,7 @@ def profile_series(
     else:
         times = list(times)
         if len(times) != len(parsed):
-            raise ValueError(f"{name}: {len(parsed)} values but {len(times)} times")
+            raise ValueError(f"{name or 'series'}: {len(parsed)} values but {len(times)} times")
         moments, readable = datetimes(times, day_first)
         written = next((t for t in times if not is_missing(t)), None)
         if not readable and written is not None:
@@ -283,11 +283,15 @@ def pace_of(profile: Mapping[str, Any]) -> tuple[str, float]:
     return next(((unit, size) for unit, size in _PACES if days >= 3 * size), _PACES[-1])
 
 
+def _series(name: str) -> str:
+    return f"Series {name}" if name else "Series"
+
+
 def _lines(profile: dict[str, Any], name: str, brevity: int = 0) -> list[str]:
     """The lines of the digest, the most important first. With more ``brevity`` the shape gets fewer points and
     then goes, fewer of the anomalies are listed, the recent change goes and the level loses its places."""
     n = profile["points"]
-    head = f"Series {name}{f' ({unit})' if (unit := profile.get('unit')) else ''}: {counted(f'{n:,}', 'point')}"
+    head = f"{_series(name)}{f' ({unit})' if (unit := profile.get('unit')) else ''}: {counted(f'{n:,}', 'point')}"
     if profile.get("start") is not None:
         head += f", {_label(profile['start'], 0)} to {_label(profile['end'], n - 1)}{zone(profile['start'])}"
     from .table import _step_label, unclear
@@ -365,7 +369,7 @@ def _told(profile: dict[str, Any], budget: float, name: str) -> str:
             text = text.rpartition("\n")[0]
             if most_tokens(text) <= budget:
                 return text
-    return f"Series {shorten(name, budget - most_tokens('Series' + size))}{size}"
+    return _series(shorten(name, budget - most_tokens("Series" + size))) + size
 
 
 def render_series(profile: dict[str, Any], budget: int = 500, *, tokens: Tokens = ESTIMATE) -> str:
@@ -397,7 +401,7 @@ def _all_told(profiles: Sequence[dict[str, Any]], budget: float, columns: Column
     return "\n\n".join([*begin, *(_told(p, share, names[str(p["name"])]) for p in profiles[:fitting]), *end])
 
 
-def digest_series(values: Sequence[Any], times: Sequence[Any] | None = None, *, name: str = "series",
+def digest_series(values: Sequence[Any], times: Sequence[Any] | None = None, *, name: str = "",
                   budget: int = 500, tokens: Tokens = ESTIMATE, sensitivity: str = "normal", decimal: str | None = None,
                   day_first: bool | None = None) -> str:
     """Profile a series and describe it in at most ``budget`` tokens, its name included. ``sensitivity`` tells how

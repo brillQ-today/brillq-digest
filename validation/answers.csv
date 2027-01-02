@@ -1,0 +1,45 @@
+set,id,view,tokens,fingerprint,gemma-4-e4b,gpt-oss-20b,granite-4.2-8b,ministral-3-8b,qwen-3.5-9b
+tables,683,digest 800,676,87039d9f91a2,@mean_temperature[29.14],@mean_temperature[29.14],@mean_temperature[29.14],@mean_temperature[29.14],@mean_temperature[29.14]
+tables,684,digest 800,676,87039d9f91a2,@shapiro_p_value[0.1387] @distribution_type[normal],@shapiro_p_value[0.0123] @distribution_type[not normal],@shapiro_p_value[0.0123] @distribution_type[not normal] @shapiro_p_value[0.0123] @distribution_type[not normal] @shapiro_p_value[0.0123] @distribution_type[not normal] @shapiro_p_value[0.0123] @distribution_type[not normal],@shapiro_p_value[0.0300] @distribution_type[not normal],@shapiro_p_value[unknown] @distribution_type[not normal]
+tables,9,digest 800,680,0887f445b342,@mean_close_price[570.70],@mean_close_price[570.70],@mean_close_price[570.70],@mean_close_price[570.70],@mean_close_price[570.70]
+tables,9,digest 200,181,52e693c7f9a9,@mean_close_price[570.90],@mean_close_price[570.90],@mean_close_price[570.90] @mean_close_price[570.90] @mean_close_price[570.90],@mean_close_price[570.90],@mean_close_price[570.90]
+tables,688,digest 800,676,87039d9f91a2,@morning[6] @afternoon[6] @evening[6] @night[6],@morning[6] @afternoon[6] @evening[6] @night[6],,@morning[0] @afternoon[10] @evening[14] @night[0],@morning[4] @afternoon[12] @evening[6] @night[2]
+tables,10,digest 800,680,0887f445b342,@is_normal[no],@is_normal[no],@is_normal[no],@is_normal[no],@is_normal[no]
+tables,10,digest 200,181,52e693c7f9a9,@is_normal[no],@is_normal[no],@is_normal[no],@is_normal[no],@is_normal[no]
+tables,11,digest 800,680,0887f445b342,@correlation_coefficient[0.95] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[0.99] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[1.00] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[0.98] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[0.00] @p_value[0.0000] @relationship_type[none]
+tables,11,digest 200,181,52e693c7f9a9,@correlation_coefficient[0.85] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[0.95] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[1.00] @p_value[0.0000] @relationship_type[linear] @correlation_coefficient[1.00] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[0.85] @p_value[0.0000] @relationship_type[linear],@correlation_coefficient[0.00] @p_value[0.0000] @relationship_type[none]
+tables,338,digest 800,538,42bfcf77f140,@correlation_coefficient[0.180] @correlation_type[Positive Correlation],@correlation_coefficient[0.180] @correlation_type[Positive Correlation],@correlation_coefficient[0.180] @correlation_type[Positive Correlation],@correlation_coefficient[0.180] @correlation_type[Positive Correlation],@correlation_coefficient[0.180] @correlation_type[Positive Correlation]
+tables,14,digest 800,680,0887f445b342,@price_range_mean[57.47] @price_range_median[58.70] @price_range_std_dev[27.77],@price_range_mean[16.60] @price_range_median[16.70] @price_range_std_dev[51.70],@price_range_mean[16.60] @price_range_median[16.70] @price_range_std_dev[8.00] @price_range_mean[16.60] @price_range_median[16.70] @price_range_std_dev[8.00],@price_range_mean[16.60] @price_range_median[16.70] @price_range_std_dev[10.00],@price_range_mean[mean] @price_range_median[median] @price_range_std_dev[std_dev]
+tables,14,digest 200,181,52e693c7f9a9,@price_range_mean[55.00] @price_range_median[54.50] @price_range_std_dev[25.10],@price_range_mean[0.00] @price_range_median[0.00] @price_range_std_dev[0.00],@price_range_mean[57.34] @price_range_median[58.00] @price_range_std_dev[12.56],@price_range_mean[35.12] @price_range_median[32.45] @price_range_std_dev[15.78],@price_range_mean[mean] @price_range_median[median] @price_range_std_dev[std_dev]
+tables,755,digest 800,447,1377c5c85559,@mean_TMAX_F[56.38],@mean_TMAX_F[56.38],@mean_TMAX_F[56.38],@mean_TMAX_F[56.38],@mean_TMAX_F[56.38]
+tables,337,digest 800,538,42bfcf77f140,@skewness_coefficient[0.15] @skewness_type[Positive Skewness],@skewness_coefficient[0.20] @skewness_type[Positive Skewness],@skewness_coefficient[0.00] @skewness_type[Positive Skewness],@skewness_coefficient[0.50] @skewness_type[Positive Skewness],@skewness_coefficient[0.15] @skewness_type[Positive Skewness]
+tables,756,digest 800,447,1377c5c85559,@correlation_coefficient[1.00] @p_value[0.0000],@correlation_coefficient[1.00] @p_value[0.0000],@correlation_coefficient[1.00] @p_value[0.0000],@correlation_coefficient[1.00] @p_value[0.0000],@correlation_coefficient[1.00] @p_value[0.0000]
+tables,760,digest 800,447,1377c5c85559,"@most_missing_station_name[""""] @most_missing_station_count[0]","@most_missing_station_name[""None""] @most_missing_station_count[0]","@most_missing_station_name[""""] @most_missing_station_count[0] @most_missing_station_name[\""station_name\""] @most_missing_station_count[num] @most_missing_station_name[""SZ000006717""] @most_missing_station_count[0] @most_missing_station_name[""SZ000006717""] @most_missing_station_count[0] @most_missing_station_name[...] @most_missing_station_count[...] @most_missing_station_name[""station_name""] @most_missing_station_count[num_missing_obs] @most_missing_station_name[""SZ000006717""] @most_missing_station_count[0]","@most_missing_station_name[""None""] @most_missing_station_count[0]","@most_missing_station_name[""Unknown""] @most_missing_station_count[0]"
+tables,757,digest 800,447,1377c5c85559,@outlier_count[507],"@outlier_status[""No Outliers Detected""]",@outlier_count[1],@outlier_count[507],@outlier_count[507]
+tables,759,digest 800,447,1377c5c85559,"@median_tmax[""58.64""] @median_tmin[""N/A""] @range_tmax[""155.82""] @range_tmin[""N/A""]","@median_tmax[""58.64""] @median_tmin[""30.00""] @range_tmax[""125.82""] @range_tmin[""80.00""]",,"@median_tmax[""58.64""] @median_tmin[""N/A""] @range_tmax[""125.12""] @range_tmin[""N/A""]","@median_tmax[""58.64""] @median_tmin[""N/A""] @range_tmax[""125.82""] @range_tmin[""N/A""]"
+tables,685,digest 800,676,87039d9f91a2,@correlation_coefficient[0.34] @p_value[0.1500] @relationship_significance[not significant],@correlation_coefficient[0.34] @p_value[0.1000] @relationship_significance[not significant],@correlation_coefficient[0.34] @p_value[0.0000] @relationship_significance[not significant],@correlation_coefficient[0.34] @p_value[0.1200] @relationship_significance[not significant],@correlation_coefficient[0.34] @p_value[0.1234] @relationship_significance[not significant]
+tables,690,digest 800,676,87039d9f91a2,,@number_of_outliers[0] @mean_wind_speed[2.29] @std_deviation_wind_speed[1.15],@mean_wind_speed[2.29] @std_deviation_wind_speed[1.15],,@0[integer]
+series,630,digest 400,271,4832ac62e0a2,A,A,A,A,A
+series,78,digest 400,334,a85068b2940c,A,A,A,A,A
+series,496,digest 400,322,14ecc083f4ad,B,B,B,C,A
+series,118,digest 400,337,9a1bf909d6af,B,B,B,B,B
+series,197,digest 400,286,99c1e992272d,A,A,A,B,A
+series,654,digest 400,319,c1da1d665c00,B,B,B,B,B
+series,726,digest 400,329,c5b0f0418442,B,A,C,B,C
+series,717,digest 400,333,dbcd7859f5b6,A,A,A,A,C
+series,526,digest 400,334,6e5aa9c9153a,,A,A,A,A
+cells,nu-750,digest 800,397,0bfbc9c4efab,Norwalk,Norwalk,Norwalk (2050 Spaces),Norwalk,Norwalk
+cells,nu-2354,digest 800,397,0bfbc9c4efab,Not enough information,Aviation/LAX,Not identifiable from provided data,None,Unknown
+cells,nu-1642,digest 800,458,18a72fc6a9f1,Not enough information,Darwin,Not specified in data,Darwin,Unknown
+cells,nu-2678,digest 800,738,fb3ab2350fc3,Cannot be determined from the summary statistics,6,not specified,6,Unknown
+cells,nu-1344,digest 800,525,9b4b7cae3556,202.6 km/h (126 mph),200 km/h,The fastest speed recorded by a steam rail vehicle before 1920 in the provided data cannot be determined from the given information,185.07 km/h,Unknown
+cells,nu-2942,digest 800,334,b5ff53810d3b,3,4,cannot be determined from given info,2,2
+cells,nu-2682,digest 800,609,13289b522a28,8,8,cannot be determined from the provided information,8,8
+cells,nu-1106,digest 800,272,c6c0dc19e43f,Thin Line or Say It Again,Thin Line,cannot determine,They are equally old,Thin Line
+cells,nu-3791,digest 800,526,047b7d0c9eb7,29%,5,approximately 5,5,6
+cells,nu-1952,digest 800,193,bb94f9226314,13,13,13,13,13
+cells,nu-240,digest 800,351,6727446da6b4,Princess Street,The last destination listed on the chart is “Train Station Bus Terminal.”,Train Station Bus Terminal,Train Station Bus Terminal,Train Station Bus Terminal
+cells,nu-3815,digest 800,423,29a8ccf218bb,Not enough information,Calvin Roberts,"Cannot determine exactly; best estimate is the next higher Pick number after Rich Yonakor’s typical Pick (~107), i.e., Pick 108",Lavon Mercer,Unknown
+cells,nu-1293,digest 800,336,ca2e32812b6e,0,1,cannot be determined from the given data,1,1
+cells,nu-2312,digest 800,351,6727446da6b4,I cannot determine the next stop as the data does not provide sequential route information,Kingston Centre,Kingston Centre,Kingston Centre,Unknown
+cells,nu-834,digest 800,331,76ebace7cf93,2,2,2,2,2

@@ -1,5 +1,6 @@
 """The rules that score the answers of models in validation/answers.py."""
 
+import contextlib
 import json
 import runpy
 import sys
@@ -60,8 +61,8 @@ def test_replies_are_put_together_before_all_of_them_are_there(tmp_path, monkeyp
         {**row, "model": first, "text": "Answer: 4"}, {**row, "model": second, "text": "Answer: 5"}, {**row, "model": first, "text": "4", "id": "8"})))
     answers["collect"](tmp_path)
     lines = (tmp_path / "answers.csv").read_text().splitlines()
-    assert lines[0] == f"set,id,view,tokens,{first},{second}"
-    assert sorted(lines[1:]) == ["cells,7,rows,12,4,5", "cells,8,rows,12,4,(not asked)"]
+    assert lines[0] == f"set,id,view,tokens,fingerprint,{first},{second}"
+    assert sorted(lines[1:]) == ["cells,7,rows,12,,4,5", "cells,8,rows,12,,4,(not asked)"]
     assert "3 answers of 2 models, 0 of them cut off" in capsys.readouterr().out
 
     for run, text in (("1002", "Answer: 6"), ("1001", "Answer: 9")):
@@ -69,5 +70,46 @@ def test_replies_are_put_together_before_all_of_them_are_there(tmp_path, monkeyp
         (tmp_path / run / "a.jsonl").write_text(json.dumps({**row, "model": second, "text": text, "shown": 11}) + "\n")
     (tmp_path / "a.jsonl").rename(tmp_path / "1001" / "b.jsonl")
     answers["collect"](tmp_path)
-    assert sorted((tmp_path / "answers.csv").read_text().splitlines()[1:]) == ["cells,7,rows,11,4,6", "cells,8,rows,12,4,(not asked)"]
+    assert sorted((tmp_path / "answers.csv").read_text().splitlines()[1:]) == ["cells,7,rows,11,,4,6", "cells,8,rows,12,,4,(not asked)"]
     assert "3 answers of 2 models" in capsys.readouterr().out
+
+
+def test_the_table_says_what_the_models_were_shown(tmp_path, monkeypatch):
+    """By a fingerprint, when all of them were shown the same. Older replies come without one and keep that of the table."""
+    monkeypatch.syspath_prepend(str(FILE.parent))
+    monkeypatch.delitem(sys.modules, "open_models", raising=False)
+    answers = runpy.run_path(str(FILE), run_name="answers")
+    answers["collect"].__globals__["STORED"] = tmp_path / "answers.csv"
+    first, second = list(__import__("open_models").MODELS)[:2]
+    (tmp_path / "answers.csv").write_text(f"set,id,view,tokens,fingerprint,{first},{second}\ncells,7,rows,12,old,4,5\n")
+
+    def told(number, *replies):
+        row = {"set": "cells", "view": "rows", "id": "7", "shown": 12, "complete": True, "text": "4"}
+        (tmp_path / number).mkdir()
+        (tmp_path / number / "a.jsonl").write_text("".join(json.dumps(row | reply) + "\n" for reply in replies))
+        answers["collect"](tmp_path)
+        return answers["stored"]()["cells", "7", "rows"]["fingerprint"]
+
+    assert told("1001", {"model": first}, {"model": second}) == "old"
+    assert told("1002", {"model": first, "fingerprint": "new"}) == ""
+    assert told("1003", {"model": second, "fingerprint": "new"}) == "new"
+
+
+def test_only_what_reads_otherwise_is_asked_again(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(FILE.parent))
+    monkeypatch.delitem(sys.modules, "open_models", raising=False)
+    answers = runpy.run_path(str(FILE), run_name="answers")
+    answers["ask"].__globals__["tokens"] = len
+
+    class Model:
+        def ask(self, messages, limit, slot):
+            return {"text": messages[1]["content"], "complete": True}
+
+    monkeypatch.setattr(__import__("open_models"), "serving", lambda model, cache: contextlib.nullcontext(Model()))
+    one, two = (answers["Question"]("series", number, "a template", [values], "Up or down?", "A") for number, values in (("1", [1, 2]), ("2", [2, 1])))
+    known = {("series", "1", "values"): answers["fingerprint"](answers["shown"]("values", one)), ("series", "2", "values"): "that of another text"}
+    for stored, ids in ((known, ["2"]), ({}, ["1", "2"])):
+        answers["ask"]("a model", [one, two], ["values"], tmp_path, tmp_path / "a.jsonl", stored)
+        replies = [json.loads(line) for line in (tmp_path / "a.jsonl").read_text().splitlines()]
+        assert [reply["id"] for reply in replies] == ids
+        assert "2 values: 2, 1" in replies[-1]["text"] and replies[-1]["fingerprint"] == answers["fingerprint"](answers["shown"]("values", two))

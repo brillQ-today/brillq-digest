@@ -481,10 +481,16 @@ def part_made(_: dict[str, Path]) -> dict[str, Any]:
     kinds: dict[str, Any] = {}
     for points, hanging, jump in [(n, h, 0) for n in (50, 300) for h in (0, 0.3, 0.6, 0.9)] + [(n, 0.3, j) for n in (100, 300) for j in (1, 2, 3)]:
         cases = [made(points, hanging, jump, number) for number in range(200)]
-        told = {level: [printed_changes(digest_series(values, budget=1000, sensitivity=level), None) for values, _ in cases] for level in SENSITIVITY}
-        kinds[f"{points} points, correlation of neighbours {hanging}, " + (f"a jump of {jump} standard deviations" if jump else "no change")] = {
-            level: share(any(abs(f - at) <= points / 20 for f in found) if jump else found for (_, at), found in zip(cases, all_found))
+        texts = {level: [digest_series(values, budget=1000, sensitivity=level) for values, _ in cases] for level in SENSITIVITY}
+        told = {level: [(printed_changes(text, None), "Trend changes" in text) for text in of_level] for level, of_level in texts.items()}
+        kind = f"{points} points, correlation of neighbours {hanging}, "
+        kinds[kind + (f"a jump of {jump} standard deviations" if jump else "no change")] = {
+            level: share(any(abs(f - at) <= points / 20 for f in found) if jump else found for (_, at), (found, _) in zip(cases, all_found))
             for level, all_found in told.items()}
+        if jump:
+            kinds[kind + f"a jump of {jump} standard deviations, told as one level shift and nothing else"] = {
+                level: share(len(found) == 1 and not bent and abs(found[0] - at) <= points / 20 for (_, at), (found, bent) in zip(cases, all_found))
+                for level, all_found in told.items()}
     return {"changes_in_made_series": kinds}
 
 
@@ -594,8 +600,7 @@ def part_answers(folders: dict[str, Path]) -> dict[str, Any]:
     """The stored answers of open models to the questions about the held-out half of the tables. Every model counts as
     much as every other, and a reply without an answer is wrong."""
     asked = {(q.set, q.id): q for q in answers.questions(lambda key: folders[key]) if half(q.source) == "held_out"}
-    with open(answers.STORED, encoding="utf-8", newline="") as file:
-        rows = {(row["set"], row["id"], row["view"]): row for row in csv.DictReader(file)}
+    rows = answers.stored()
     models = [model for model in MODELS if model in next(iter(rows.values()))]
     found: dict[str, Any] = {"answering_models": {"engine": f"{ENGINE['name']} {ENGINE['version']}"} | {
         model: {key: MODELS[model][key] for key in ("name", "maker", "licence", "repository", "sha256")} for model in models}}
@@ -617,9 +622,9 @@ def part_answers(folders: dict[str, Path]) -> dict[str, Any]:
             part |= {name: told} if name else told
         for at, view in enumerate(views):
             part["views"][view]["tokens_shown"] = round(sum(int(of_question[at]["tokens"]) for of_question in given) / len(given))
-        read = [(q, view, int(of_question[at]["tokens"])) for q, of_question in zip(chosen, given, strict=True) for at, view in enumerate(views) if view.startswith("digest")]
+        read = [(q, view, of_question[at]["fingerprint"]) for q, of_question in zip(chosen, given, strict=True) for at, view in enumerate(views) if view.startswith("digest")]
         part["digests_read"] = len(read)
-        part["of_these_this_version_writes_otherwise"] = sum(answers.tokens(answers.shown(view, q)) != tokens for q, view, tokens in sorted(read, key=lambda one: (one[0].source, one[1])))
+        part["of_these_this_version_writes_otherwise"] = sum(answers.fingerprint(answers.shown(view, q)) != of_it for q, view, of_it in sorted(read, key=lambda one: (one[0].source, one[1])))
         if kind == "series":  # every question comes with its options, one on a line
             part["right_by_guessing"] = round(sum(1 / q.text.count("\n") for q in chosen) / len(chosen), 4)
         if kind == "tables":
@@ -700,7 +705,7 @@ def show(results: dict[str, Any]) -> Iterator[str]:
     if made := results.get("changes_in_made_series"):
         yield "\nMade series in which a change is told (with a jump: near it)"
         for kind, levels in made.items():
-            yield f"  {kind:<82}" + "  ".join(f"{level} {cell(found):<19}" for level, found in levels.items())
+            yield f"  {kind:<82}  " + "  ".join(f"{level} {cell(found):<19}" for level, found in levels.items())
     for half_name, part in results.get("anomalies", {}).items():
         yield f"\nAnomalies, {half_name}: {part['series']} series, {part['windows']} labelled windows"
         for name, m in part["methods"].items():
@@ -727,7 +732,7 @@ def show_answers(results: dict[str, Any]) -> Iterator[str]:
                     yield f"  {view:<14}{_percent(own, 'share'):<20}" + "".join(f"{100 * own['models'][model]:<17.1f}" for model in models)
                 for view, own in told["the_digest_is_ahead_of"].items() if told else ():
                     yield f"    ahead of {view:<14}{_percent(own, 'ahead'):<20}" + "".join(f"{_percent(own['models'][model], 'ahead'):<17}" for model in models)
-            yield f"  {part['digests_read']} digests read by the models, {part['of_these_this_version_writes_otherwise']} of them with another number of tokens today"
+            yield f"  {part['digests_read']} digests read by the models, {part['of_these_this_version_writes_otherwise']} of them written otherwise by this version"
             for level, own in part.get("by_difficulty", {}).items():
                 yield f"  {own['questions']} {level} ones: " + ", ".join(f"{view} {value:.1%}" for view, value in own["share"].items())
 

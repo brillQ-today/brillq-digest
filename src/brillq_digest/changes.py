@@ -4,6 +4,8 @@ The series is cut into straight pieces, at the places where they fit it best. Th
 and again, until every cut that is left holds: two lines next to it fit much better than one line through both sides,
 and the values move by a good part of their standard deviation. How much better depends on the noise. Where a value
 hangs on the one before it, as in a share price, two lines fit better than one by chance, so more is asked there.
+A jump can lie between two cuts that are so close that no third fits in. Where one cut does as well as they do and
+all the others hold beside it, it takes their place.
 """
 
 from __future__ import annotations
@@ -70,6 +72,10 @@ class _Lines:
         """The squares that two lines leave."""
         return self.left(a, cut) + self.left(cut, b)
 
+    def pieces(self, ends: Sequence[int]) -> float:
+        """The squares that a line for each piece leaves."""
+        return sum(self.left(a, b) for a, b in pairwise(ends))
+
     def jump(self, a: int, cut: int, b: int) -> float:
         """The squares that two parallel lines leave."""
         (xx, xy, yy), (xx2, xy2, yy2) = self.spread(a, cut), self.spread(cut, b)
@@ -135,14 +141,15 @@ def _first_cuts(lines: _Lines, most: int, least: int) -> list[int]:
     return _settle(lines, cuts[::-1], least)
 
 
-def _strength(lines: _Lines, a: int, cut: int, b: int, rule: Rule) -> float:
-    """How many times over the cut shows what is asked of it."""
-    n, one, two = b - a, lines.left(a, b), lines.split(a, cut, b)
+def _strength(lines: _Lines, without: Sequence[int], ends: Sequence[int], rule: Rule) -> float:
+    """How many times over a cut shows what is asked of it. ``ends`` are those of the pieces around it, ``without`` those
+    of the pieces that are there when it is not."""
+    n, one, two = ends[-1] - ends[0], lines.pieces(without), lines.pieces(ends)
     gain = math.log((one + lines.rounding) / (two + lines.rounding))
     move = math.sqrt(max(one - two, 0.0) / n / lines.variance)
-    hanging = 0.0  # how closely a value hangs on the one before it: the correlation of what the two lines leave
+    hanging = 0.0  # how closely a value hangs on the one before it: the correlation of what the lines leave
     if two > lines.rounding:
-        hanging = sum(p * q for side in (lines.apart(a, cut), lines.apart(cut, b)) for p, q in pairwise(side)) / two
+        hanging = sum(p * q for a, b in pairwise(ends) for p, q in pairwise(lines.apart(a, b))) / two
         hanging = min(max((hanging + 4 / n) / max(1 - 8 / n, 0.25), 0.0), 1.0)  # the lines take a part of it away
         hanging = min(hanging + 1.3 * math.sqrt((1 - hanging * hanging) / n) + 1.3 / n, 1.0)  # and it is an estimate
     alone = max(n - 6, 0) * (1 - hanging) / (1 + hanging)  # as many points that do not hang together tell as much
@@ -150,6 +157,23 @@ def _strength(lines: _Lines, a: int, cut: int, b: int, rule: Rule) -> float:
     many, few = rule.many + 2.1 * places, rule.few + 0.33 * places
     plain = gain * (alone + many / few) / many
     return min(plain, move / rule.move * max(plain, 1.0) ** 0.25)
+
+
+def _strengths(lines: _Lines, cuts: Sequence[int], rule: Rule) -> list[float]:
+    return [_strength(lines, [a, b], [a, cut, b], rule) for a, cut, b in zip([0, *cuts], cuts, [*cuts[1:], lines.n])]
+
+
+def _joined(lines: _Lines, cuts: list[int], least: int, rule: Rule) -> list[int] | None:
+    """The cuts with one in the place of two, when two are so close that no third fits between them, one does as well
+    and all the others hold beside it."""
+    for i, (a, cut, other, b) in enumerate(zip([0, *cuts], cuts, cuts[1:], [*cuts[2:], lines.n])):
+        if other - cut < 2 * least:
+            one = _best(lines.split, a, b, least)
+            if _strength(lines, [a, one, b], [a, cut, other, b], rule) < 1:
+                fewer = _settle(lines, [*cuts[:i], one, *cuts[i + 2 :]], least)
+                if min(_strengths(lines, fewer, rule)) >= 1:
+                    return fewer
+    return None
 
 
 def _calm(values: Sequence[float]) -> list[float]:
@@ -186,11 +210,14 @@ def lasting_changes(xs: Sequence[float], ys: Sequence[float], sensitivity: str =
     cuts = _first_cuts(lines, min(CUTS, lines.n // least - 1), least)
     strengths: list[float] = []
     while cuts:
-        strengths = [_strength(lines, a, cut, b, rule) for a, cut, b in zip([0, *cuts], cuts, [*cuts[1:], lines.n])]
-        if min(strengths) >= 1:
+        strengths = _strengths(lines, cuts, rule)
+        if min(strengths) < 1:
+            del cuts[strengths.index(min(strengths))]
+            _settle(lines, cuts, least)
+        elif (fewer := _joined(lines, cuts, least, rule)) is not None:
+            cuts = fewer
+        else:
             break
-        del cuts[strengths.index(min(strengths))]
-        _settle(lines, cuts, least)
     found: list[Change] = []
     a = 0
     for cut, b, strength in zip(cuts, [*cuts[1:], lines.n], strengths):

@@ -35,7 +35,7 @@ The tables, the series, the marks in them and the questions with their right ans
 - **Rhythm.** Hourly series should repeat every day or week, monthly ones every 12 points, quarterly ones every 4. The monthly and quarterly series are those with a clear season (a strength of at least 0.64, the limit of the R package forecast). Yearly series have no calendar rhythm, so any claim is false. The simple rule for comparison takes the highest peak of the autocorrelation.
 - **Unusual stretches.** A marked window is found when a listed anomaly lies in it. Digest lists at most six events per series, so the simple rules are held to six as well.
 - **Lasting changes** are scored with F1 and covering, as the authors of the dataset define them. A change within 5 points of a mark counts as found. Made-up series, 200 of each kind, tell how often chance alone is taken for a change.
-- **Answers of models.** Each of the five models read every question with every view of the data once, at temperature 0, and had 1,000 tokens to reply (`answers.py`). An answer is right when it says the same, or the same number: half a percent is allowed, because a digest shows four digits, but a whole number of up to four digits has to be exact. A question with several parts is right when all of them are. A reply without an answer is wrong. The measures, the views and this rule were fixed beforehand, and the wording of the questions to the models was chosen on the other half. The intervals come from drawing the tables 10,000 times anew. The answers are stored (`answers.csv`). The 482 digests that the models read are those that this version writes; `run.py` checks it by their number of tokens.
+- **Answers of models.** Each of the five models read every question with every view of the data once, at temperature 0, and had 1,000 tokens to reply (`answers.py`). An answer is right when it says the same, or the same number: half a percent is allowed, because a digest shows four digits, but a whole number of up to four digits has to be exact. A question with several parts is right when all of them are. A reply without an answer is wrong. The measures, the views and this rule were fixed beforehand, and the wording of the questions to the models was chosen on the other half. The intervals come from drawing the tables 10,000 times anew. The answers are stored (`answers.csv`). A fingerprint of every text that they read stands beside their answers, so `run.py` can tell how many of the 482 digests this version writes otherwise. They are 44: most say “1 value” in place of “1 values”, and 9 tell a jump in other words.
 - **Two halves.** A hash of the name splits files and series. One half served to find mistakes in the library and to set its rules. The other was kept aside, and the tables below show it where nothing else is said. Figures have a right answer, so differences were followed up in all files.
 - Digest runs with its default settings where nothing else is said. Ranges in brackets are 95% intervals: Wilson's for shares, and for notations and scores the tables or series drawn anew 4,000 times.
 
@@ -46,7 +46,7 @@ The tables, the series, the marks in them and the questions with their right ans
 | | Cases | Right |
 |---|---:|---:|
 | Printed figures about tables | 67,072 | 67,034 = 99.9% (99.9-100.0) |
-| Printed figures about series | 4,289 | 4,289 = 100.0% (99.9-100.0) |
+| Printed figures about series | 4,263 | 4,263 = 100.0% (99.9-100.0) |
 | Tables in which every figure agrees | 486 | 483 = 99.4% (98.2-99.8) |
 | Series in which every figure agrees | 88 | 88 = 100.0% (95.8-100.0) |
 | Tables told within 200, 400 and 800 tokens | 486 | 486 = 100.0% (99.2-100.0) each time |
@@ -63,7 +63,7 @@ The tables, the series, the marks in them and the questions with their right ans
 | The half kept aside | Digests | The estimate is off by, on average | Real tokens for one estimated, 5% to 95% of the digests |
 |---|---:|---:|---:|
 | Tables | 795 | 2.1% | 0.96 to 1.05 |
-| Series | 88 | 1.4% | 0.99 to 1.04 |
+| Series | 88 | 1.4% | 0.99 to 1.03 |
 
 - An estimate can be too low, so a digest is laid out with a more careful count. What had to be shortened then fills 84%, 88% and 89% of a budget of 200, 400 and 800 tokens at the median, about tables. Told to count with the tokenizer, Digest fills 96%, 97% and 99%, and never more than all of it.
 - **Other tokenizers.** Counted once with the tokenizers of five open models, outside of `run.py`, on 67 digests of the other half: gpt-oss 20B needs 1% fewer tokens than estimated and Granite 4.2 3% more, at the median. Gemma 4, Ministral 3 and Qwen 3.5 read every digit as a token and need 22% to 23% more. For them `digits` is the better way to count: they then need 1% to 2% more than estimated.
@@ -113,19 +113,19 @@ On these series Digest does as well as a simple rule, and no better.
 | bocpd, the best by F1 of the authors' 13 algorithms | 0.664 (0.58-0.75) | 0.606 (0.55-0.67) |
 | binseg, the best of them by covering | 0.652 (0.56-0.75) | 0.660 (0.59-0.73) |
 | no change in any series | 0.532 (0.43-0.64) | 0.452 (0.36-0.55) |
-| brillQ Digest, high sensitivity | 0.743 (0.64-0.84) | 0.607 (0.54-0.68) |
+| brillQ Digest, high sensitivity | 0.727 (0.62-0.83) | 0.603 (0.53-0.67) |
 | brillQ Digest, low sensitivity | 0.559 (0.47-0.65) | 0.506 (0.41-0.61) |
 
 | All 25 series | F1 | Covering |
 |---|---:|---:|
-| **brillQ Digest** | **0.757** (0.69-0.82) | **0.671** (0.61-0.73) |
+| **brillQ Digest** | **0.764** (0.69-0.83) | **0.681** (0.62-0.74) |
 | binseg, the best by F1 of the authors' 13 algorithms | 0.690 (0.62-0.76) | 0.655 (0.60-0.71) |
 | amoc, the best of them by covering | 0.647 (0.57-0.73) | 0.657 (0.59-0.72) |
 | no change in any series | 0.647 (0.57-0.72) | 0.557 (0.48-0.63) |
 
 - **No algorithm of the comparison scores higher in either measure**, neither on the ten series nor on all 25. But ten series are few and the intervals overlap, so chance can have a part in the order of the first places.
-- Most people marked a change in 20 of the 25 series, and Digest tells one in 15 of them. Most marked none in the 5 others, and there it tells one in 3. 31 of its 41 changes lie within 5 points of a mark.
-- **The sensitivity is a choice between two mistakes.** `low` tells 6 changes in the 25 series, 4 of them near a mark, `high` 68, 41 of them near a mark.
+- Most people marked a change in 20 of the 25 series, and Digest tells one in 15 of them. Most marked none in the 5 others, and there it tells one in 3. 30 of its 39 changes lie within 5 points of a mark.
+- **The sensitivity is a choice between two mistakes.** `low` tells 6 changes in the 25 series, 4 of them near a mark, `high` 62, 39 of them near a mark.
 
 | Made-up series in which a change is told (after a jump: near it) | low | normal | high |
 |---|---:|---:|---:|
@@ -134,6 +134,9 @@ On these series Digest does as well as a simple rule, and no better.
 | No change, 50 points that wander as much | 8.0% | 36.5% | 61.5% |
 | A jump of one standard deviation in 300 points | 5.5% | 20.5% | 48.0% |
 | A jump of two in 300 points | 90.5% | 94.5% | 94.0% |
+| … told as one level shift and nothing else | 87.0% | 86.5% | 78.5% |
+| A jump of three in 300 points | 100.0% | 99.5% | 99.0% |
+| … told as one level shift and nothing else | 98.5% | 96.0% | 88.5% |
 | A jump of two in 100 points | 14.5% | 34.5% | 53.5% |
 | A jump of three in 100 points | 62.0% | 86.0% | 94.0% |
 
@@ -192,7 +195,7 @@ Here the digest has to lose, because it leaves cells out: −20.5 points (−31.
 ## Limits of the measurement
 
 - **The marks are judgements.** The five people do not agree with each other everywhere. Numenta's own score, which rewards early alarms, is not used.
-- **The ten series kept aside were not unknown.** The marks of all 25 had been open from the start, and an earlier rule for lasting changes had been scored on all of them. The rule in use was chosen on the other 15 and on made-up series, and settled before the ten were scored with it.
+- **The ten series kept aside were not unknown.** The marks of all 25 had been open from the start, and an earlier rule for lasting changes had been scored on all of them. The rule in use was chosen on the other 15 and on made-up series, and settled before the ten were scored with it. One part was added after that: two cuts on both sides of one jump become one. A first form of it lost changes on the ten series (F1 0.60) and was dropped. With the form in use they get the same changes as without it, apart from one series at high sensitivity.
 - **The program that writes numbers in other notations was corrected after a look at the results.** It lost some of the apostrophes in Swiss amounts of a billion and more, and Digest did not take `1272915'272.00` for a number. This had counted as 20 wrong columns in the half kept aside. Digest itself was not changed after that.
 - **For the budget the half kept aside is not blind.** A first way to lay out the digests let long names pass the budget in up to 35 of the 486 tables of both halves. The way in use was then chosen on the other half. In running prose of some languages, such as Lithuanian or Croatian, a text can take up to 9% more tokens than the careful count says.
 - **The first run printed the totals of both halves** before any rule was set. On the half shown here it found 55.7% of the windows, with 40.0% of the alarms inside and 3.1 false alarms per series. The hourly rhythm was right in 95.1%, and a rhythm was claimed in 3.1% of the yearly series. In tables 99.81% of the figures agreed, in series 98.96%, and 54% of the tables kept to 400 tokens.

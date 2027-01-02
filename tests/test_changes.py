@@ -87,6 +87,29 @@ def test_a_jump_of_two_standard_deviations_is_found():
     assert hits >= 36
 
 
+def test_one_jump_is_told_as_one():
+    """Not as two changes of trend, one on each side of it and a steep line between them."""
+    for points, size in ((300, 3), (300, 10), (1000, 3)):
+        right = 0
+        for seed in range(25):
+            at = random.Random(seed).randint(points // 4, 3 * points // 4)
+            found = told([v + (size if i >= at else 0) for i, v in enumerate(noise(points, 0.3, 500 + seed))])
+            right += [change.kind for change in found] == ["level"] and abs(found[0].at - at) <= points / 50
+        assert right >= 23, (points, size, right)
+
+
+def test_a_rise_that_takes_its_time_is_told_by_its_start_and_its_end():
+    found = told([v + min(max(i - 120, 0), 60) / 4 for i, v in enumerate(noise(300, 0.3, 3))])
+    assert [change.kind for change in found] == ["trend", "trend"]
+    assert abs(found[0].at - 120) <= 5 and abs(found[1].at - 180) <= 5
+
+
+def test_two_changes_close_to_each_other_stay_two():
+    """A stretch of 16 points, less than two of the shortest pieces, in which the values are higher."""
+    found = told([v + (6 if 140 <= i < 156 else 0) for i, v in enumerate(noise(300, 0.3, 8))])
+    assert [(change.at, change.kind) for change in found] == [(140, "level"), (156, "level")]
+
+
 def test_the_sensitivity_decides_about_small_changes():
     values = [v + (1.1 if i >= 90 else 0) for i, v in enumerate(noise(150, 0.2, 4))]
     counts = [len(told(values, level)) for level in ("low", "normal", "high")]

@@ -2,6 +2,8 @@
 the data in different ways.
 
     python validation/answers.py ask --model gemma-4-e4b --part 1/8    asks on this machine and writes the answers
+    python validation/answers.py ask --model gemma-4-e4b --changed     asks only where a digest reads otherwise than the
+                                                                       one to which the stored answer was given
     python validation/answers.py collect FOLDER                        puts the answers of all parts into answers.csv
 
 The questions and their right answers were written by others:
@@ -29,7 +31,7 @@ import sys
 import time
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -146,6 +148,17 @@ def _encoder() -> Any:
     return openai.o200k_base()
 
 
+def fingerprint(text: str) -> str:
+    """Two texts with the same fingerprint are the same, word for word."""
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def stored() -> dict[tuple[str, str, str], dict[str, str]]:
+    """The rows of answers.csv by question and view."""
+    with open(STORED, encoding="utf-8", newline="") as file:
+        return {(row["set"], row["id"], row["view"]): row for row in csv.DictReader(file)}
+
+
 def tokens(text: str) -> int:
     """The tokens of a text in o200k_base, the vocabulary of GPT-4o."""
     return int(_encoder().count(text))
@@ -209,15 +222,17 @@ def portion(chosen: Sequence[Question], part: str) -> list[Question]:
     return [q for q in chosen if (q.set, q.source) in mine]
 
 
-def ask(model: str, chosen: Sequence[Question], views: Sequence[str], cache: Path, out: Path) -> None:
+def ask(model: str, chosen: Sequence[Question], views: Sequence[str], cache: Path, out: Path, known: Mapping[tuple[str, str, str], str]) -> None:
+    """Asks every question with every view, apart from those where the text to be shown has the fingerprint that is
+    ``known``: that text has been answered."""
     from open_models import serving
 
     with serving(model, cache) as server, open(out, "w", encoding="utf-8") as file:
         for kind, view in ((name, view) for name in VIEWS for view in VIEWS[name] if not views or view in views):
             together: dict[str, list[tuple[Question, str]]] = defaultdict(list)
             for question in chosen:
-                if question.set == kind:
-                    together[question.source].append((question, shown(view, question)))
+                if question.set == kind and known.get((kind, question.id, view)) != fingerprint(data := shown(view, question)):
+                    together[question.source].append((question, data))
             workers = 1 if view == "rows 8000" else 4  # the questions at work share the memory of the server
             slots: SimpleQueue[int] = SimpleQueue()
             for slot in range(workers):
@@ -229,7 +244,7 @@ def ask(model: str, chosen: Sequence[Question], views: Sequence[str], cache: Pat
                     user = f"{data}\n\n{question.text}\n\n{ENDINGS[question.set]}"
                     reply = server.ask([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], limit=1000, slot=slot)
                     rows.append({"model": model, "set": question.set, "view": view, "id": question.id,
-                                 "shown": tokens(data)} | reply)
+                                 "shown": tokens(data), "fingerprint": fingerprint(data)} | reply)
                 slots.put(slot)
                 return rows
 
@@ -257,21 +272,27 @@ def essence(kind: str, text: str) -> str:
 
 def collect(folder: Path) -> None:
     """All answers in one table: a row for every question and view, a column for every model. An answer that is there
-    twice counts as it was given last: the folders of several runs are named after their numbers, which grow."""
+    twice counts as it was given last: the folders of several runs are named after their numbers, which grow. The
+    fingerprint of what the models were shown stands beside it, when all of them were shown the same. Replies without
+    one are older than it: theirs is in the table already."""
     from open_models import MODELS
 
     rows = [json.loads(line) for path in sorted(folder.rglob("*.jsonl")) for line in _lines(path)]
     models = [model for model in MODELS if any(row["model"] == model for row in rows)]
     table: dict[tuple[str, str, str], dict[str, Any]] = defaultdict(dict)
+    read: dict[tuple[str, str, str], dict[str, str]] = defaultdict(dict)
+    earlier = {key: row.get("fingerprint", "") for key, row in stored().items()} if STORED.exists() else {}
     for row in rows:
-        table[row["set"], row["id"], row["view"]] |= {row["model"]: essence(row["set"], row["text"]), "tokens": row["shown"]}
+        key = row["set"], row["id"], row["view"]
+        table[key] |= {row["model"]: essence(row["set"], row["text"]), "tokens": row["shown"]}
+        read[key][row["model"]] = row.get("fingerprint", earlier.get(key, ""))
     order = {(kind, view): place for place, (kind, view) in enumerate((kind, view) for kind in VIEWS for view in VIEWS[kind])}
     with open(STORED, "w", encoding="utf-8", newline="") as file:
         out = csv.writer(file, lineterminator="\n")
-        out.writerow(["set", "id", "view", "tokens", *models])
+        out.writerow(["set", "id", "view", "tokens", "fingerprint", *models])
         for kind, number, view in sorted(table, key=lambda key: (order[key[0], VIEWS[key[0]][0]], hashed(key[1]), order[key[0], key[2]])):
-            cells = table[kind, number, view]
-            out.writerow([kind, number, view, cells["tokens"], *(cells.get(model, NOT_ASKED) for model in models)])
+            cells, prints = table[kind, number, view], set(read[kind, number, view].values())
+            out.writerow([kind, number, view, cells["tokens"], prints.pop() if len(prints) == 1 else "", *(cells.get(model, NOT_ASKED) for model in models)])
     complete = {(row["model"], row["set"], row["id"], row["view"]): row["complete"] for row in rows}
     print(f"{len(complete)} answers of {len(models)} models, {list(complete.values()).count(False)} of them cut off")
 
@@ -338,6 +359,7 @@ def main() -> int:
     asking.add_argument("--sets", default=",".join(VIEWS), help="sets of questions, separated by commas")
     asking.add_argument("--views", default="", help="views of the data, separated by commas (default: all)")
     asking.add_argument("--half", default="all", choices=("all", "development", "held_out"), help="only the questions about one half of the tables")
+    asking.add_argument("--changed", action="store_true", help="only where the text to be shown is not the one to which the stored answers were given")
     asking.add_argument("--out", type=Path, default=Path("answers"), help="folder for the answers")
     asking.add_argument("--cache", type=Path, default=HERE / ".cache", help="folder for the questions and the models")
     sub.add_parser("collect", help="write answers.csv from the files of all parts").add_argument("folder", type=Path)
@@ -350,7 +372,8 @@ def main() -> int:
     chosen = questions(lambda source: fetch(source, args.cache), args.sets.split(","))
     chosen = portion([q for q in chosen if args.half in ("all", half(q.source))], args.part)
     args.out.mkdir(parents=True, exist_ok=True)
-    ask(args.model, chosen, [v for v in args.views.split(",") if v], args.cache, args.out / f"{args.model}-{args.part.replace('/', '-of-')}.jsonl")
+    known = {key: row["fingerprint"] for key, row in stored().items()} if args.changed else {}
+    ask(args.model, chosen, [v for v in args.views.split(",") if v], args.cache, args.out / f"{args.model}-{args.part.replace('/', '-of-')}.jsonl", known)
     return 0
 
 

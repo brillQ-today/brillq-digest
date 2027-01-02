@@ -19,6 +19,10 @@ on:
       views:
         description: Views of the data, with commas between them, for example digest 800,digest 200. Empty means all of them.
         default: ""
+      changed:
+        description: Ask only where a digest reads otherwise than the one to which the stored answer was given
+        type: boolean
+        default: false
       earlier:
         description: Numbers of earlier runs, with blanks between them, to put their replies together. Nothing is asked then.
         default: ""
@@ -51,8 +55,9 @@ jobs:
           PART: ${{ matrix.part }}
           HALF: ${{ inputs.half }}
           VIEWS: ${{ inputs.views }}
+          CHANGED: ${{ inputs.changed && '--changed' || '' }}
         run: |
-          python validation/answers.py ask --model "$MODEL" --part "$PART" --half "$HALF" --views "$VIEWS" --out answers 2> errors.txt ||
+          python validation/answers.py ask --model "$MODEL" --part "$PART" --half "$HALF" --views "$VIEWS" $CHANGED --out answers 2> errors.txt ||
             { cat errors.txt; echo "::error::$(tail -n 1 errors.txt)"; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()

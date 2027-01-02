@@ -96,13 +96,14 @@ def _without_season(values: Sequence[float], positions: Sequence[int], period: i
 
 def _is_rhythm(xs: Sequence[float], ys: Sequence[float], adjusted: Sequence[float], period: int) -> bool:
     """Whether the values repeat, and did not just go up and down between a few levels, which looks alike from afar. A
-    rhythm brings them closer to straight pieces than more pieces do, or it shows in what the pieces leave as well."""
+    rhythm brings them closer to straight pieces than more pieces do, or it shows in what the pieces leave as well. Each
+    further piece takes three figures: where it starts, its level and its slope."""
     def left(values: list[float], fitted: int) -> float:  # every figure taken from the values brings them closer by chance
         return mean([abs(v) for v in values]) / math.sqrt(max(1, len(values) - fitted))
 
     with_it, without = lasting_changes(xs, adjusted), lasting_changes(xs, ys)
     plain = from_pieces(xs, ys, without)
-    return (left(from_pieces(xs, adjusted, with_it), 2 * len(with_it) + 2 + period) < left(plain, 2 * len(without) + 2)
+    return (left(from_pieces(xs, adjusted, with_it), 3 * len(with_it) + 2 + period) < left(plain, 3 * len(without) + 2)
             or best_period(plain, [period]) is not None)
 
 
